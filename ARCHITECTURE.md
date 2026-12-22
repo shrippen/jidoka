@@ -48,7 +48,7 @@ Each layer talks only to its neighbour directly below.
       │            └───► watch ────────────┘
       ├──────────────────────┐
       ▼                      ▼
- repos/  (SQL per table)   drivers/  proc, git, apprise, smtp, oidc ─► processes, network
+ repos/  (SQL per table)   drivers/  proc, git, apprise, smtp, hook, oidc ─► processes, network
       │
       ▼
  db/             database/sql, migrations

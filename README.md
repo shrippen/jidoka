@@ -12,7 +12,9 @@ Die Jobs liegen nicht in Jidoka, sondern als Ordner in einem Git-Repo
 bearbeitet keine Jobs.
 
 Anforderungen und Entscheidungen: [`LASTENHEFT.md`](LASTENHEFT.md).
-Projektseite (noch nicht veröffentlicht): [`docs/index.html`](docs/index.html).
+Projektseite: [`docs/index.html`](docs/index.html). Sie geht erst mit dem ersten
+Release online (Eigentümer, 22.12.2026). Vorher legt der Eigentümer Lizenz und
+Sichtbarkeit des Repos fest; dann kommen Screenshots und Links dazu.
 
 Inhalt:
 

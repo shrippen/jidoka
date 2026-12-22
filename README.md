@@ -328,7 +328,7 @@ Unterkanal oder ein Profil nennt, das es nicht mehr gibt, wird sofort
 | Läufe aufbewahren, Alter / je Job | Standard `180d` und 500. Ältere Läufe und Läufe über der Anzahl werden stündlich gelöscht; Läufe entfernter Jobs nach dem Alter. |
 | Basisadresse | Basis der Links in Meldungen und der Anmeldung, `http` oder `https`. `BASE_URL` gewinnt; dann zeigt das Feld sie gesperrt. Ohne beide haben die Links in Meldungen und API keine Basis. |
 | Adresse von Andon | Link „Andon“ im Kopf der Seiten. |
-| Apprise: Adresse der API | Basis der Apprise-API. Jidoka sendet `POST <Adresse>/<Apprise-Schlüssel>` (JSON mit `title`, `body`, `type`, `tag`, `format`). Der Typ folgt dem Auslöser: Störung `failure`, `missed` `warning`, `recover`/`success` `success`, sonst `info`. Alle Apprise-Felder leer: der Kanal fehlt. |
+| Apprise: Adresse der API | Basis der Apprise-API. Jidoka sendet `POST <Adresse>/<Apprise-Schlüssel>` (JSON mit `title`, `body`, `type`, `tag`, `format`). Eine Umleitung mit 301, 302 oder 303 verliert die Meldung und gilt als Fehler; 307 und 308 gehen. Der Typ folgt dem Auslöser: Störung `failure`, `missed` `warning`, `recover`/`success` `success`, sonst `info`. Alle Apprise-Felder leer: der Kanal fehlt. |
 | Apprise: Unterkanäle | Zeilen aus Name und Apprise-Tag: `apprise:<name>` in einer Regel sendet mit dem Tag. `apprise` ohne Zusatz sendet ohne Tag. |
 | Mail | SMTP: Server (`host:port`), Verschlüsselung (`security`: leer = automatisch, Port 465 mit TLS von Beginn an (SMTPS), sonst STARTTLS, wenn der Server es anbietet; `starttls`; `tls`), Absender, Empfänger (eine Adresse je Zeile). Anmeldung (PLAIN) nur mit Benutzer und Passwort; unverschlüsselt zu einem entfernten Host verweigert Jidoka sie. Alle Mail-Felder leer: der Kanal fehlt. |
 

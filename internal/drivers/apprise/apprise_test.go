@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -131,5 +132,37 @@ func TestRedirectLoop(t *testing.T) {
 	err := Send(context.Background(), srv.URL, key, "", Msg{Title: "t"})
 	if err == nil || strings.Contains(err.Error(), key) || hits != 10 {
 		t.Fatalf("err = %v after %d calls", err, hits)
+	}
+}
+
+// On 301, 302 and 303 Go turns the POST into a GET without content. That
+// is no delivery, even if the target, like a login page, answers 200.
+func TestRedirectLosesMessage(t *testing.T) {
+	const key = "k3y+s/x"
+	for _, status := range []int{
+		http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
+		http.StatusTemporaryRedirect, http.StatusPermanentRedirect,
+	} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			got := ""
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/login" {
+					// A login page is told where to go back to.
+					http.Redirect(w, r, "/login?rd="+url.QueryEscape(r.URL.String()), status)
+					return
+				}
+				raw, _ := io.ReadAll(r.Body)
+				got = string(raw)
+			}))
+			t.Cleanup(srv.Close)
+
+			err := Send(context.Background(), srv.URL, key, "", Msg{Title: "t"})
+			if keeps := status >= http.StatusTemporaryRedirect; keeps != (err == nil) || keeps != (got != "") {
+				t.Fatalf("err = %v, body = %q", err, got)
+			}
+			if err != nil && err.Error() != "apprise: a redirect lost the message" {
+				t.Errorf("err = %v", err)
+			}
+		})
 	}
 }

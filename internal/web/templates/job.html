@@ -170,7 +170,7 @@
           </button>
         </div>
         <p class="small muted">{{t "job.ping_hint"}}</p>
-        <form method="post" action="/jobs/{{$id}}/renew-token">{{template "csrf" $.CSRF}}
+        <form method="post" action="/jobs/{{$id}}/renew-token" data-confirm="{{t "confirm.renew" "name" .Tile.Job.Name}}">{{template "csrf" $.CSRF}}
           <button class="btn btn-outline btn-sm" type="submit">{{t "job.renew"}}</button></form>
         {{end}}
       </section>

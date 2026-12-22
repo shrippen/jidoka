@@ -14,6 +14,12 @@ notice:
   test_sent: Test message sent.
   test_failed: "Test message failed: {reason}"
 
+confirm:
+  cancel: Cancel
+  secret: "Delete the secret “{name}”? Its value is gone for good."
+  token: "Delete the token “{name}”? Whoever uses it is refused at once."
+  renew: "New ping address for “{name}”? The old one stops working at once."
+
 action:
   copy: Copy
   delete: Delete

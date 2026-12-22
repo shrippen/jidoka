@@ -14,6 +14,12 @@ notice:
   test_sent: Testnachricht gesendet.
   test_failed: "Testnachricht fehlgeschlagen: {reason}"
 
+confirm:
+  cancel: Abbrechen
+  secret: "Geheimnis „{name}“ löschen? Der Wert ist danach weg."
+  token: "Token „{name}“ löschen? Wer es nutzt, wird sofort abgewiesen."
+  renew: "Neue Ping-Adresse für „{name}“? Die alte gilt sofort nicht mehr."
+
 action:
   copy: Kopieren
   delete: Löschen

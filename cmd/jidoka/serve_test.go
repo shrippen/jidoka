@@ -15,6 +15,7 @@ import (
 	"jidoka/internal/model"
 	"jidoka/internal/repos"
 	"jidoka/internal/services/alerts"
+	"jidoka/internal/services/jobs"
 	"jidoka/internal/services/watch"
 )
 
@@ -97,7 +98,7 @@ func (f *fakeRepo) Sync(context.Context) error {
 	return errors.New("gitea down")
 }
 
-// J1: a failed fetch is tried again every repoRetry and the success
+// J1: a failed fetch is tried again every RetryEvery and the success
 // closes the disturbance; a healthy repo is not fetched in between.
 func TestRepoRetryClosesDisturbance(t *testing.T) {
 	t.Setenv(envData, t.TempDir())
@@ -125,19 +126,19 @@ func TestRepoRetryClosesDisturbance(t *testing.T) {
 	}
 
 	t0 := time.Now()
-	a.retryRepo(t0)
-	a.retryRepo(t0.Add(repoRetry - time.Second))
+	a.jobs.Retry(t0)
+	a.jobs.Retry(t0.Add(jobs.RetryEvery - time.Second))
 	if repo.calls != 1 {
 		t.Fatalf("retried too early: %d", repo.calls)
 	}
 
-	a.retryRepo(t0.Add(repoRetry))
+	a.jobs.Retry(t0.Add(jobs.RetryEvery))
 	if repo.calls != 2 || a.jobs.Current().RepoErr == nil {
 		t.Fatalf("calls %d, RepoErr %v", repo.calls, a.jobs.Current().RepoErr)
 	}
 
 	repo.ok = true
-	a.retryRepo(t0.Add(2 * repoRetry))
+	a.jobs.Retry(t0.Add(2 * jobs.RetryEvery))
 	if repo.calls != 3 || a.jobs.Current().RepoErr != nil {
 		t.Fatalf("calls %d, RepoErr %v", repo.calls, a.jobs.Current().RepoErr)
 	}
@@ -146,8 +147,8 @@ func TestRepoRetryClosesDisturbance(t *testing.T) {
 	}
 
 	// Healthy: no more fetching.
-	a.retryRepo(t0.Add(10 * repoRetry))
-	a.retryRepo(t0.Add(20 * repoRetry))
+	a.jobs.Retry(t0.Add(10 * jobs.RetryEvery))
+	a.jobs.Retry(t0.Add(20 * jobs.RetryEvery))
 	if repo.calls != 3 {
 		t.Errorf("fetched while healthy: %d", repo.calls)
 	}

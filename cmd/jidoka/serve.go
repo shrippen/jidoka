@@ -9,8 +9,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
-	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -54,8 +52,6 @@ const (
 	tickEvery   = time.Second
 	pruneEvery  = time.Hour // runs (J12) and uv caches (J11)
 	stopWait    = 30 * time.Second
-	// repoRetry is how often a failed fetch of the jobs repo is tried again (J1).
-	repoRetry = 5 * time.Minute
 )
 
 // app holds the wired services of one server process.
@@ -74,17 +70,9 @@ type app struct {
 	alerts  *alerts.Engine
 	beat    *beat.Sender
 	andon   *andon.Notifier
-
-	// states: last job state sent to Andon (I6).
-	stateMu sync.Mutex
-	states  map[string]model.JobState
 	ops     *ops.Service
 	status  *status.Service
 	listen  string
-
-	// Retry of a failed repo fetch: when it was last tried; one at a time.
-	repoTry  time.Time
-	retrying atomic.Bool
 }
 
 // serve runs Jidoka until SIGTERM or SIGINT (J23).
@@ -146,7 +134,7 @@ func build() (*app, error) {
 		return nil, err
 	}
 
-	a := &app{db: d, listen: envOr(envListen, defListen), states: map[string]model.JobState{}}
+	a := &app{db: d, listen: envOr(envListen, defListen)}
 	a.secrets = secrets.New(d)
 	a.jobs = newJobs(d, dataDir)
 	a.conf = settings.New(settings.Config{
@@ -261,7 +249,7 @@ func (a *app) wire() {
 
 	a.watch.OnMissed(func(job *model.Job, since time.Time) {
 		logErr("alert missed", a.alerts.Missed(job, since))
-		a.changed(job.ID, model.JobMissed)
+		a.andon.Notify(job.ID, model.JobMissed)
 	})
 
 	// A ping is a run of a watch: start, then ok or fail.
@@ -271,7 +259,7 @@ func (a *app) wire() {
 			return
 		}
 		logErr("alert ping", a.alerts.RunDone(job, run))
-		a.changed(job.ID, jobState(run.State))
+		a.andon.Notify(job.ID, run.State.JobState())
 	})
 
 	a.jobs.OnReload(a.reloaded)
@@ -280,40 +268,7 @@ func (a *app) wire() {
 // final reports the end of a slot (after the last retry, J13).
 func (a *app) final(job *model.Job, run model.Run) {
 	logErr("alert run", a.alerts.RunDone(job, run))
-	a.changed(job.ID, jobState(run.State))
-}
-
-// changed tells Andon when a job's state differs from the last one seen
-// in this process (I6), so its tile and hints follow at once. After a
-// restart the first result of each job is sent once; Andon only drops its
-// cache, so that is harmless.
-func (a *app) changed(id string, state model.JobState) {
-	if state == "" {
-		return
-	}
-
-	a.stateMu.Lock()
-	same := a.states[id] == state
-	a.states[id] = state
-	a.stateMu.Unlock()
-
-	if !same {
-		a.andon.Notify(id, state)
-	}
-}
-
-// jobState maps a run's end to the board state; aborted and skipped
-// runs change nothing (J23, J5).
-func jobState(s model.RunState) model.JobState {
-	switch s {
-	case model.RunOK:
-		return model.JobOK
-	case model.RunFail:
-		return model.JobFail
-	case model.RunTimeout:
-		return model.JobTimeout
-	}
-	return ""
+	a.andon.Notify(job.ID, run.State.JobState())
 }
 
 // start loads the jobs and hands them to planner and watch. Runs that
@@ -329,63 +284,20 @@ func (a *app) start() error {
 	set := a.jobs.Current()
 	a.plan.Apply(set)
 	a.watch.Apply(set)
-	a.reportInvalid(set)
 
-	// What broke before the stop and works now: close it, as a reload does.
-	logErr("alert reload", a.alerts.Reloaded(alerts.Reload{Fixed: fixed(set), Known: known(set)}))
+	// Nothing changed; what broke before the stop and works now closes.
+	logErr("alert reload", a.alerts.Reloaded(alerts.Reload{}, set))
 
 	return nil
 }
 
-// reloaded passes a new set on and reports what changed (J20).
+// reloaded passes a new set on (J20).
 func (a *app) reloaded(d jobs.Diff, set model.Set) {
 	a.plan.Apply(set)
 	a.watch.Apply(set)
-	a.reportInvalid(set)
 
-	// Also with an empty diff: a repaired jobs repo or a changed profile
-	// changes no job but ends a disturbance. The engine sends "jobs
-	// changed" only when jobs changed.
-	r := alerts.Reload{Added: d.Added, Changed: d.Changed, Removed: d.Removed, Fixed: fixed(set), Known: known(set)}
-	logErr("alert reload", a.alerts.Reloaded(r))
-}
-
-// fixed lists every loaded job: their load error, if any was open, is
-// gone. The engine only closes "invalid" disturbances that exist.
-func fixed(set model.Set) []string {
-	ids := make([]string, 0, len(set.Jobs)+1)
-	for id := range set.Jobs {
-		ids = append(ids, id)
-	}
-	if !set.FolderUnreadable() {
-		ids = append(ids, alerts.KeyGlobal)
-	}
-	if set.RepoErr == nil {
-		ids = append(ids, alerts.KeyRepo)
-	}
-	return ids
-}
-
-// known lists the job ids the engine may keep trouble for; trouble of any
-// other id belongs to a removed job. nil when the folder could not be read:
-// an unreadable folder tells nothing about which jobs exist.
-func known(set model.Set) []string {
-	if set.FolderUnreadable() {
-		return nil
-	}
-
-	return set.KnownIDs()
-}
-
-// reportInvalid raises "invalid" for every file that did not load; the
-// engine's store keeps one disturbance per job, so repeats stay silent.
-func (a *app) reportInvalid(set model.Set) {
-	if set.RepoErr != nil {
-		logErr("alert repo", a.alerts.Invalid(*set.RepoErr))
-	}
-	for _, le := range set.Invalid {
-		logErr("alert invalid", a.alerts.Invalid(le))
-	}
+	r := alerts.Reload{Added: d.Added, Changed: d.Changed, Removed: d.Removed}
+	logErr("alert reload", a.alerts.Reloaded(r, set))
 }
 
 // loop drives watch, messages, heartbeat and retention once a second.
@@ -404,7 +316,7 @@ func (a *app) loop(ctx context.Context) {
 
 			set := a.jobs.Current()
 			a.beat.Tick(ctx, now, set.Settings.Heartbeat)
-			go a.retryRepo(now)
+			go func() { logErr("repo retry", a.jobs.Retry(now)) }()
 
 			if now.Sub(pruned) >= pruneEvery {
 				pruned = now
@@ -413,35 +325,6 @@ func (a *app) loop(ctx context.Context) {
 			}
 		}
 	}
-}
-
-// retryRepo reloads every repoRetry while the last fetch of the jobs repo
-// failed (J1). It goes the way of the button: Reload, then reloaded runs
-// the planner, the report and the closing of the disturbance. A fetch can
-// take long, so the loop calls it in its own goroutine; one at a time.
-func (a *app) retryRepo(now time.Time) {
-	if !a.retrying.CompareAndSwap(false, true) {
-		return
-	}
-	defer a.retrying.Store(false)
-
-	if a.jobs.Current().RepoErr == nil {
-		a.repoTry = time.Time{}
-		return
-	}
-
-	// The first failure starts the clock; it was tried just before.
-	if a.repoTry.IsZero() {
-		a.repoTry = now
-		return
-	}
-	if now.Sub(a.repoTry) < repoRetry {
-		return
-	}
-
-	a.repoTry = now
-	_, err := a.jobs.Reload()
-	logErr("repo retry", err)
 }
 
 // shutdown ends running jobs as aborted and waits for them (J23).

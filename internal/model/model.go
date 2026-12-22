@@ -41,6 +41,23 @@ func (s RunState) Done() bool { return s != RunRunning }
 // Broken reports whether the run counts as a disturbance.
 func (s RunState) Broken() bool { return s == RunFail || s == RunTimeout }
 
+// JobState is the state a run with this result gives its job, for the board
+// and Andon; "" for aborted and skipped runs, which are no result (J23, J5).
+func (s RunState) JobState() JobState {
+	switch s {
+	case RunRunning:
+		return JobRunning
+	case RunOK:
+		return JobOK
+	case RunFail:
+		return JobFail
+	case RunTimeout:
+		return JobTimeout
+	}
+
+	return ""
+}
+
 // JobState is what the board shows for a job.
 type JobState string
 

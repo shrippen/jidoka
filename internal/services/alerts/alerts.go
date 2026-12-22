@@ -17,7 +17,6 @@ package alerts
 
 import (
 	"context"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -56,18 +55,6 @@ const (
 	DefaultLocale = "de"
 	globalName    = "Jidoka"
 )
-
-// Reload says what a reload changed (job ids).
-type Reload struct {
-	Added, Changed, Removed []string
-	// Fixed lists ids whose load error is gone; their "invalid"
-	// disturbance (file trouble) ends with a recover message.
-	Fixed []string
-	// Known lists every job id that is loaded or has a load error. Trouble
-	// of any other job id closes silently: the job is gone. nil skips
-	// this; KeyGlobal and KeyRepo are never closed by it.
-	Known []string
-}
 
 // AppriseFunc and MailFunc are the drivers; tests replace them.
 type (
@@ -239,78 +226,6 @@ func (e *Engine) Invalid(le model.LoadError) error {
 
 	run := model.Run{Ended: e.cfg.Now()}
 	return e.disturb(set, sub, model.EvInvalid, &run, detail)
-}
-
-// Reloaded reports a reload (M2): one reload message per rule, and a
-// recover message for every file that works again.
-func (e *Engine) Reloaded(r Reload) error {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-
-	set := e.cfg.Set()
-	if err := e.closeGone(r.Known); err != nil {
-		return err
-	}
-
-	for _, id := range r.Fixed {
-		sub := subjectOf(set, id, id)
-		if id != KeyGlobal && id != KeyRepo {
-			sub.key = FileKey(id)
-		}
-		if err := e.recoverOf(set, sub, e.cfg.Now(), nil); err != nil {
-			return err
-		}
-	}
-
-	if len(r.Added)+len(r.Changed)+len(r.Removed) == 0 {
-		return nil
-	}
-
-	sub := subject{name: globalName}
-	it := e.baseItem(set, sub, model.EvReload, e.cfg.Now())
-	it.Detail = reloadDetail(r)
-	return e.fire(set, sub, it, nil)
-}
-
-// closeGone ends, without a message, the trouble of every job id not in
-// known: the job was removed. nil known does nothing.
-func (e *Engine) closeGone(known []string) error {
-	if known == nil {
-		return nil
-	}
-
-	ds, err := e.cfg.Store.Disturbances()
-	if err != nil {
-		return err
-	}
-
-	for _, d := range ds {
-		if d.Job == KeyGlobal || d.Job == KeyRepo || slices.Contains(known, jobOfKey(d.Job)) {
-			continue
-		}
-		if err := e.cfg.Store.CloseDisturbance(d.Job); err != nil {
-			return err
-		}
-		// Ack and mute-until-recovery go with the job; a mute for a
-		// period and the pause stay (ResetFlags leaves them).
-		if err := e.endFlags(jobOfKey(d.Job)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func reloadDetail(r Reload) string {
-	var parts []string
-	for _, g := range []struct {
-		sign string
-		ids  []string
-	}{{"+", r.Added}, {"~", r.Changed}, {"-", r.Removed}} {
-		for _, id := range g.ids {
-			parts = append(parts, g.sign+id)
-		}
-	}
-	return strings.Join(parts, " ")
 }
 
 // okRun handles an ok run: recover, change, success, slow.

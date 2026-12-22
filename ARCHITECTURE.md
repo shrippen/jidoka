@@ -98,9 +98,6 @@ Each layer talks only to its neighbour directly below.
 
 ## Known deviations
 
-- `serve` decides which open incidents close after a reload, maps a run's end to
-  the state for Andon and repeats fetching the jobs repository
-  (`AUDIT.md`, finding 5).
 - The owner's actions on the schedule (run now, dry run, pause, resume) live in
   the planner, not in `ops` (not in `AUDIT.md`).
 - `services/beat` and `services/andon` send their requests themselves, not through a

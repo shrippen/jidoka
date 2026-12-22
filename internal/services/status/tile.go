@@ -282,16 +282,10 @@ func (s *Service) tileOf(set model.Set, invalid map[string]model.LoadError, id s
 	return s.invalidTile(stub, &le, d, now)
 }
 
-// counts reports whether a run's state is a result: aborted (container stop,
-// J23) and skipped (J5) runs say nothing about the job.
-func counts(st model.RunState) bool {
-	return st == model.RunOK || st == model.RunFail || st == model.RunTimeout || st == model.RunRunning
-}
-
 // meaningful returns the newest run that is a result, nil if none.
 func meaningful(recent []model.Run) *model.Run {
 	for i := range recent {
-		if counts(recent[i].State) {
+		if recent[i].State.JobState() != "" {
 			return &recent[i]
 		}
 	}
@@ -307,14 +301,18 @@ func derive(job *model.Job, fl model.Flags, recent []model.Run, missed time.Time
 		return model.JobPaused, ReasonNone
 	}
 
+	// The newest result decides; a missed window only shows over an ok one.
+	var last model.JobState
 	m := meaningful(recent)
+	if m != nil {
+		last = m.State.JobState()
+	}
+
 	switch {
-	case m != nil && m.State == model.RunRunning:
+	case last == model.JobRunning:
 		return model.JobRunning, ReasonNone
-	case m != nil && m.State == model.RunFail:
-		return model.JobFail, ReasonFailed
-	case m != nil && m.State == model.RunTimeout:
-		return model.JobTimeout, ReasonFailed
+	case last.Bad():
+		return last, ReasonFailed
 	case !missed.IsZero():
 		return model.JobMissed, ReasonMissed
 	case m == nil:
@@ -330,7 +328,7 @@ func streak(recent []model.Run) (time.Time, int) {
 	slots := map[time.Time]bool{}
 
 	for _, r := range recent {
-		if !counts(r.State) || r.State == model.RunRunning {
+		if r.State.JobState() == "" || r.State == model.RunRunning {
 			continue
 		}
 		if !r.State.Broken() {

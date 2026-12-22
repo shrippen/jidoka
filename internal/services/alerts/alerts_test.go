@@ -563,7 +563,7 @@ func TestChangeAndReloadIgnoreDigest(t *testing.T) {
 	h.tick()
 	h.wantApprise(1)
 
-	if err := h.eng.Reloaded(Reload{Added: []string{"b"}}); err != nil {
+	if err := h.eng.apply(h.set, Reload{Added: []string{"b"}}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	h.tick()
@@ -811,7 +811,7 @@ func TestEventsChangeSlowStartMissedInvalidReload(t *testing.T) {
 		t.Fatalf("invalid: %v", titles)
 	}
 
-	if err := h.eng.Reloaded(Reload{Added: []string{"n"}, Changed: []string{"a"}}); err != nil {
+	if err := h.eng.apply(h.set, Reload{Added: []string{"n"}, Changed: []string{"a"}}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	collect()
@@ -838,7 +838,7 @@ func TestInvalidFixedRecovers(t *testing.T) {
 	h.tick()
 	h.wantApprise(1)
 
-	_ = h.eng.Reloaded(Reload{Fixed: []string{"x"}})
+	_ = h.eng.apply(h.set, Reload{}, []string{"x"}, nil)
 	h.tick()
 	h.wantApprise(2)
 	if d, _ := h.store.Disturbance(FileKey("x")); d != nil {
@@ -858,7 +858,7 @@ func TestRepoErrorReportsAndRecovers(t *testing.T) {
 		t.Fatal("no disturbance under KeyRepo")
 	}
 
-	_ = h.eng.Reloaded(Reload{Fixed: []string{KeyRepo}})
+	_ = h.eng.apply(h.set, Reload{}, []string{KeyRepo}, nil)
 	h.tick()
 	h.wantApprise(2)
 	if d, _ := h.store.Disturbance(KeyRepo); d != nil {
@@ -876,7 +876,7 @@ func TestReloadKeepsFailDisturbance(t *testing.T) {
 	h.tick()
 	h.wantApprise(1)
 
-	_ = h.eng.Reloaded(Reload{Fixed: []string{"a", KeyGlobal, KeyRepo}})
+	_ = h.eng.apply(h.set, Reload{}, []string{"a", KeyGlobal, KeyRepo}, nil)
 	h.tick()
 	h.wantApprise(1)
 	if d, _ := h.store.Disturbance("a"); d == nil {
@@ -887,7 +887,7 @@ func TestReloadKeepsFailDisturbance(t *testing.T) {
 	_ = h.eng.Invalid(model.LoadError{Job: "b", File: "b/job.toml", Msg: "bad"})
 	h.tick()
 	h.wantApprise(2)
-	_ = h.eng.Reloaded(Reload{Fixed: []string{"b"}})
+	_ = h.eng.apply(h.set, Reload{}, []string{"b"}, nil)
 	h.tick()
 	h.wantApprise(3)
 	if d, _ := h.store.Disturbance(FileKey("b")); d != nil {
@@ -908,7 +908,7 @@ func TestRepairedFileKeepsFailure(t *testing.T) {
 	h.tick()
 	h.wantApprise(2)
 
-	_ = h.eng.Reloaded(Reload{Fixed: []string{"a"}})
+	_ = h.eng.apply(h.set, Reload{}, []string{"a"}, nil)
 	h.tick()
 	h.wantApprise(3)
 	if title := h.apprises[2].msg.Title; !strings.Contains(title, "Datei wieder gültig") || strings.HasSuffix(title, "erholt") {
@@ -943,7 +943,7 @@ func TestRepairRestoresSentOfFailure(t *testing.T) {
 	h.tick()
 	h.wantApprise(1)
 
-	_ = h.eng.Reloaded(Reload{Fixed: []string{"a"}})
+	_ = h.eng.apply(h.set, Reload{}, []string{"a"}, nil)
 	for d := 2; d <= 6; d++ {
 		h.done(a, model.RunFail, day(d), nil)
 	}
@@ -964,7 +964,7 @@ func TestRepairRestoresStreak(t *testing.T) {
 
 	h.done(a, model.RunFail, day(1), nil)
 	_ = h.eng.Invalid(model.LoadError{Job: "a", File: "a/job.toml", Msg: "bad"})
-	_ = h.eng.Reloaded(Reload{Fixed: []string{"a"}})
+	_ = h.eng.apply(h.set, Reload{}, []string{"a"}, nil)
 	h.done(a, model.RunFail, day(2), nil)
 	h.tick()
 	h.wantApprise(1)
@@ -1041,7 +1041,7 @@ func TestRemovedJobClosesSilently(t *testing.T) {
 	_ = h.eng.Invalid(model.LoadError{File: "jidoka.toml", Msg: "bad"})
 	h.tick()
 	h.wantApprise(3)
-	_ = h.eng.Reloaded(Reload{Removed: []string{"a"}, Known: []string{}})
+	_ = h.eng.apply(h.set, Reload{Removed: []string{"a"}}, nil, []string{})
 	h.now = h.now.Add(50 * time.Hour)
 	h.tick()
 
@@ -1067,7 +1067,7 @@ func TestFileRepairResetsFlags(t *testing.T) {
 	h.store.flags["a"] = model.Flags{Job: "a", MuteRecover: true}
 	_ = h.eng.Invalid(model.LoadError{Job: "a", File: "a/job.toml", Msg: "bad"})
 
-	_ = h.eng.Reloaded(Reload{Fixed: []string{"a"}})
+	_ = h.eng.apply(h.set, Reload{}, []string{"a"}, nil)
 	if f := h.store.flags["a"]; f.MuteRecover {
 		t.Fatalf("flags kept after the repair: %+v", f)
 	}
@@ -1094,7 +1094,7 @@ func TestOkRunKeepsFlagsWhileFileBroken(t *testing.T) {
 			t.Errorf("%s: flags reset while the file is broken: %+v", name, got)
 		}
 
-		_ = h.eng.Reloaded(Reload{Fixed: []string{"a"}})
+		_ = h.eng.apply(h.set, Reload{}, []string{"a"}, nil)
 		if got := h.store.flags["a"]; got.AckedAt != nil || got.MuteRecover {
 			t.Errorf("%s: flags kept after everything is fixed: %+v", name, got)
 		}
@@ -1114,7 +1114,7 @@ func TestFileFixedNoteIsNotDigested(t *testing.T) {
 	h.at(9, 0)
 	h.done(a, model.RunFail, day(1), nil)
 	_ = h.eng.Invalid(model.LoadError{Job: "a", File: "a/job.toml", Msg: "bad"})
-	_ = h.eng.Reloaded(Reload{Fixed: []string{"a"}})
+	_ = h.eng.apply(h.set, Reload{}, []string{"a"}, nil)
 	h.tick()
 	h.wantApprise(2)
 
@@ -1138,7 +1138,7 @@ func TestDeliveryRecordsNote(t *testing.T) {
 	h.at(9, 0)
 	h.done(a, model.RunFail, day(1), nil)
 	_ = h.eng.Invalid(model.LoadError{Job: "a", File: "a/job.toml", Msg: "bad"})
-	_ = h.eng.Reloaded(Reload{Fixed: []string{"a"}})
+	_ = h.eng.apply(h.set, Reload{}, []string{"a"}, nil)
 	h.tick()
 
 	var got []model.Delivery
@@ -1168,7 +1168,7 @@ func TestQuietCourseShowsFileFixed(t *testing.T) {
 	h.at(2, 10)
 	_ = h.eng.Invalid(model.LoadError{Job: "a", File: "a/job.toml", Msg: "bad"})
 	h.at(2, 20)
-	_ = h.eng.Reloaded(Reload{Fixed: []string{"a"}})
+	_ = h.eng.apply(h.set, Reload{}, []string{"a"}, nil)
 	h.tick()
 
 	h.at(7, 0)
@@ -1196,7 +1196,7 @@ func TestRemovedJobResetsFlags(t *testing.T) {
 	h.store.flags["a"] = model.Flags{Job: "a", MuteRecover: true}
 
 	delete(h.set.Jobs, "a")
-	_ = h.eng.Reloaded(Reload{Removed: []string{"a"}, Known: []string{}})
+	_ = h.eng.apply(h.set, Reload{Removed: []string{"a"}}, nil, []string{})
 	if f := h.store.flags["a"]; f.MuteRecover {
 		t.Errorf("flags kept: %+v", f)
 	}
@@ -1410,7 +1410,7 @@ func TestFixedGlobalClosesQuietly(t *testing.T) {
 	h.tick()
 	h.wantApprise(1)
 
-	if err := h.eng.Reloaded(Reload{Fixed: []string{KeyGlobal}}); err != nil {
+	if err := h.eng.apply(h.set, Reload{}, []string{KeyGlobal}, nil); err != nil {
 		t.Fatal(err)
 	}
 	h.tick()

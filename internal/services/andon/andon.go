@@ -2,7 +2,7 @@
 // its cache and shows the hint at once. Andon does not need it, Jidoka does
 // not wait for it (I9).
 //
-//	Notify(job, state) ──go──► POST secret ANDON_HOOK_URL {"source","job","state"}
+//	Notify(job, state) ──changed?──go──► POST secret ANDON_HOOK_URL {"source","job","state"}
 //
 // The URL is a secret (Z5): it carries Andon's signature and is never logged.
 package andon
@@ -14,6 +14,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"jidoka/internal/model"
@@ -35,6 +36,10 @@ type Notifier struct {
 	url    func() string
 	client *http.Client
 	slots  chan struct{}
+
+	// states: last state of each job, to send changes only (I6).
+	mu     sync.Mutex
+	states map[string]model.JobState
 }
 
 // New returns a notifier reading its URL through url.
@@ -43,6 +48,7 @@ func New(url func() string) *Notifier {
 		url:    url,
 		client: &http.Client{Timeout: callTimeout},
 		slots:  make(chan struct{}, maxInFlight),
+		states: map[string]model.JobState{},
 	}
 }
 
@@ -53,10 +59,17 @@ type body struct {
 	State  model.JobState `json:"state"`
 }
 
-// Notify reports that job is now in state. It returns at once; the call
+// Notify reports that job is now in state, if that differs from the last
+// one seen in this process, so Andon's tile follows at once. After a
+// restart the first result of each job is sent once; Andon only drops its
+// cache, so that is harmless. "" is no state. It returns at once; the call
 // runs in the background and a failure is only logged. Without the secret
 // nothing happens.
 func (n *Notifier) Notify(jobID string, state model.JobState) {
+	if state == "" || !n.changed(jobID, state) {
+		return
+	}
+
 	url := n.url()
 	if url == "" {
 		return
@@ -73,6 +86,17 @@ func (n *Notifier) Notify(jobID string, state model.JobState) {
 		defer func() { <-n.slots }()
 		n.post(url, body{Source: source, Job: jobID, State: state})
 	}()
+}
+
+// changed remembers state and reports whether it is new for the job.
+func (n *Notifier) changed(jobID string, state model.JobState) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	same := n.states[jobID] == state
+	n.states[jobID] = state
+
+	return !same
 }
 
 func (n *Notifier) post(url string, b body) {

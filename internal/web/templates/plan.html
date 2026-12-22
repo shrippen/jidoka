@@ -31,7 +31,7 @@
         {{end}}
         {{range .Lanes}}
         <line class="grid" x1="{{$p.Left}}" x2="{{$p.Right}}" y1="{{.Y}}" y2="{{.Y}}" stroke-dasharray="2 4"/>
-        <a href="{{.Href}}"><text class="lane-name" x="0" y="{{.NameY}}">{{.Name}}</text></a>
+        <a href="{{.Href}}"><text class="lane-name">{{range .Name}}<tspan x="0" y="{{.Y}}">{{.Text}}</tspan>{{end}}</text></a>
         <text x="0" y="{{.StateY}}">{{.StateWord}}</text>
         {{range .Marks}}
         {{if .Href}}<a href="{{.Href}}" data-tip="{{.Tip}}">{{else}}<g data-tip="{{.Tip}}">{{end}}

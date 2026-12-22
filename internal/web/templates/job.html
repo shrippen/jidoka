@@ -1,10 +1,15 @@
 {{/* One job or watch (O3). The page reads, the buttons post (routes_actions.go). */}}
 {{define "title"}}{{.Data.Tile.Job.Name}}{{end}}
-{{define "main"}}
+{{define "main"}}{{template "joblive" .}}{{end}}
+
+{{/* All of <main> is swapped every 5 s while the job is busy; the last answer
+     has no trigger, so the poll stops. The side column is kept as it is: its
+     forms may be in use. The ids let htmx keep the focus. */}}
+{{define "joblive"}}
 {{with .Data}}
 {{$id := .Tile.Job.ID}}
 {{$watch := eq .Tile.Job.Kind "watch"}}
-<main>
+<main id="job-live"{{if .Live}} hx-get="/jobs/{{$id}}/live" hx-trigger="every 5s" hx-swap="outerHTML"{{end}}>
   <nav class="crumbs" aria-label="{{t "nav.crumbs"}}"><a href="/">{{t "nav.board"}}</a><span aria-current="page">{{.Tile.Job.Name}}</span></nav>
 
   <div class="page-head head-line">
@@ -32,20 +37,20 @@
       <button class="btn btn-outline btn-sm" type="submit"{{if .Tile.Busy}} disabled{{end}}>{{t "action.dry"}}</button></form>
     {{end}}
     {{if .Tile.Paused}}
-    <form method="post" action="/jobs/{{$id}}/resume">{{template "csrf" $.CSRF}}<button class="btn btn-outline btn-sm" type="submit">{{t "action.resume"}}</button></form>
+    <form method="post" action="/jobs/{{$id}}/resume">{{template "csrf" $.CSRF}}<button class="btn btn-outline btn-sm" type="submit" id="act-resume">{{t "action.resume"}}</button></form>
     {{else}}
-    <form method="post" action="/jobs/{{$id}}/pause">{{template "csrf" $.CSRF}}<button class="btn btn-outline btn-sm" type="submit">{{t "action.pause"}}</button></form>
+    <form method="post" action="/jobs/{{$id}}/pause">{{template "csrf" $.CSRF}}<button class="btn btn-outline btn-sm" type="submit" id="act-pause">{{t "action.pause"}}</button></form>
     {{end}}
     {{if and .Tile.State.Broken (not .Tile.Acked)}}
-    <form method="post" action="/jobs/{{$id}}/ack">{{template "csrf" $.CSRF}}<button class="btn btn-outline btn-sm" type="submit">{{t "action.ack"}}</button></form>
+    <form method="post" action="/jobs/{{$id}}/ack">{{template "csrf" $.CSRF}}<button class="btn btn-outline btn-sm" type="submit" id="act-ack">{{t "action.ack"}}</button></form>
     {{end}}
     {{if .Tile.Muted}}
-    <form method="post" action="/jobs/{{$id}}/unmute">{{template "csrf" $.CSRF}}<button class="btn btn-outline btn-sm" type="submit">{{t "action.unmute"}}</button></form>
+    <form method="post" action="/jobs/{{$id}}/unmute">{{template "csrf" $.CSRF}}<button class="btn btn-outline btn-sm" type="submit" id="act-unmute">{{t "action.unmute"}}</button></form>
     {{else}}
     <span class="small muted">{{t "action.mute"}}</span>
-    <form method="post" action="/jobs/{{$id}}/mute">{{template "csrf" $.CSRF}}<input type="hidden" name="span" value="1h"><button class="btn btn-quiet btn-sm" type="submit">{{t "action.mute_hour"}}</button></form>
-    <form method="post" action="/jobs/{{$id}}/mute">{{template "csrf" $.CSRF}}<input type="hidden" name="span" value="1d"><button class="btn btn-quiet btn-sm" type="submit">{{t "action.mute_day"}}</button></form>
-    <form method="post" action="/jobs/{{$id}}/mute">{{template "csrf" $.CSRF}}<input type="hidden" name="span" value="recover"><button class="btn btn-quiet btn-sm" type="submit">{{t "action.mute_recover"}}</button></form>
+    <form method="post" action="/jobs/{{$id}}/mute">{{template "csrf" $.CSRF}}<input type="hidden" name="span" value="1h"><button class="btn btn-quiet btn-sm" type="submit" id="act-mute-hour">{{t "action.mute_hour"}}</button></form>
+    <form method="post" action="/jobs/{{$id}}/mute">{{template "csrf" $.CSRF}}<input type="hidden" name="span" value="1d"><button class="btn btn-quiet btn-sm" type="submit" id="act-mute-day">{{t "action.mute_day"}}</button></form>
+    <form method="post" action="/jobs/{{$id}}/mute">{{template "csrf" $.CSRF}}<input type="hidden" name="span" value="recover"><button class="btn btn-quiet btn-sm" type="submit" id="act-mute-recover">{{t "action.mute_recover"}}</button></form>
     {{end}}
   </div>
   {{if or .Tile.Acked .Tile.Muted}}
@@ -106,7 +111,7 @@
       </section>
     </div>
 
-    <aside class="detail-side is-end">
+    <aside class="detail-side is-end" id="job-side" hx-preserve="true">
       {{if not .Removed}}
       <section>
         <h2 class="h-label">{{t "job.settings"}}</h2>

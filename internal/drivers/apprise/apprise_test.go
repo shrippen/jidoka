@@ -69,3 +69,67 @@ func TestSendErrorHidesKey(t *testing.T) {
 		t.Fatalf("key leaked or no error: %v", err)
 	}
 }
+
+// The address a redirect leads to does not learn the URL with the key. Go
+// sends it as Referer unless the way leads from https to http.
+func TestRedirectHidesKey(t *testing.T) {
+	const key = "k3y-secret"
+	var seen http.Header
+	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		seen = r.Header.Clone()
+	}))
+	t.Cleanup(target.Close)
+
+	// localhost and 127.0.0.1 are two hosts to Go.
+	other := strings.Replace(target.URL, "127.0.0.1", "localhost", 1)
+	to := func(url string) http.Handler {
+		return http.RedirectHandler(url, http.StatusTemporaryRedirect)
+	}
+	first := httptest.NewServer(to(other))
+	t.Cleanup(first.Close)
+
+	same := http.NewServeMux()
+	same.Handle("/"+key, to("/moved"))
+	same.HandleFunc("/moved", func(_ http.ResponseWriter, r *http.Request) { seen = r.Header.Clone() })
+	sameHost := httptest.NewServer(same)
+	t.Cleanup(sameHost.Close)
+
+	secure := httptest.NewTLSServer(to(other))
+	t.Cleanup(secure.Close)
+	old := http.DefaultTransport
+	http.DefaultTransport = secure.Client().Transport
+	t.Cleanup(func() { http.DefaultTransport = old })
+
+	for name, url := range map[string]string{
+		"same host": sameHost.URL, "other host": first.URL, "https to http": secure.URL,
+	} {
+		t.Run(name, func(t *testing.T) {
+			seen = nil
+			if err := Send(context.Background(), url, key, "", Msg{Title: "t"}); err != nil {
+				t.Fatal(err)
+			}
+			if seen == nil {
+				t.Fatal("target not called")
+			}
+			if ref := seen.Get("Referer"); ref != "" {
+				t.Errorf("Referer = %q", ref)
+			}
+		})
+	}
+}
+
+// A server that redirects forever is given up, and the error hides the key.
+func TestRedirectLoop(t *testing.T) {
+	const key = "k3y-secret"
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		http.Redirect(w, r, r.URL.String(), http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(srv.Close)
+
+	err := Send(context.Background(), srv.URL, key, "", Msg{Title: "t"})
+	if err == nil || strings.Contains(err.Error(), key) || hits != 10 {
+		t.Fatalf("err = %v after %d calls", err, hits)
+	}
+}

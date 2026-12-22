@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,7 +18,23 @@ import (
 const (
 	sendTimeout = 15 * time.Second
 	errBodyMax  = 256
+	// maxRedirects is the limit of http.DefaultClient.
+	maxRedirects = 10
 )
+
+// client follows redirects without naming the address they came from.
+var client = http.Client{CheckRedirect: hideReferer}
+
+// hideReferer drops the header in which Go tells the next address the URL,
+// which holds the key.
+func hideReferer(next *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return errors.New("too many redirects")
+	}
+	next.Header.Del("Referer")
+
+	return nil
+}
 
 // Type is the Apprise notification type; clients show it as colour or icon.
 type Type string
@@ -79,7 +96,7 @@ func Send(ctx context.Context, baseURL, key, tag string, m Msg) error {
 	}
 	hr.Header.Set("Content-Type", "application/json")
 
-	resp, err := http.DefaultClient.Do(hr)
+	resp, err := client.Do(hr)
 	if err != nil {
 		// url.Error repeats the URL, which holds the key.
 		return fmt.Errorf("apprise: %s", strings.ReplaceAll(err.Error(), key, "***"))

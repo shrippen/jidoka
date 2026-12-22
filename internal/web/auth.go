@@ -114,16 +114,23 @@ func (s *Server) sessionOf(r *http.Request) *session {
 	return &session{Who: who, Token: c.Value, Locale: localeOf(r)}
 }
 
+// formMemory is how much of an upload form stays in memory.
+const formMemory = 1 << 20
+
 // csrfOK reads the submitted token from the header or the form.
 func (s *Server) csrfOK(r *http.Request, sess *session) bool {
 	submitted := r.Header.Get(csrfHeader)
 	if submitted == "" {
-		// PostFormValue drops this error, and half a form could be stored.
+		// Half a form must not be stored.
 		if err := r.ParseForm(); err != nil {
 			return false
 		}
-		// Reads an upload form (multipart) too.
-		submitted = r.PostFormValue(csrfField)
+		// An upload form comes as multipart.
+		err := r.ParseMultipartForm(formMemory)
+		if err != nil && !errors.Is(err, http.ErrNotMultipart) {
+			return false
+		}
+		submitted = r.PostForm.Get(csrfField)
 	}
 	return access.CheckCSRF(sess.Token, submitted)
 }

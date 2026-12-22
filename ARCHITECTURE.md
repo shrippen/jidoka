@@ -98,10 +98,6 @@ Each layer talks only to its neighbour directly below.
 
 ## Known deviations
 
-- Which alert rules apply to a job is built three times: alerts, job page, demo
-  (`AUDIT.md`, finding 1).
-- Defaults stand twice: planner, demo and three packages repeat what `conf` has
-  (`AUDIT.md`, finding 2).
 - The function for a finished run takes two arguments that change nothing
   (`AUDIT.md`, finding 3).
 - "Which jobs are known" is answered in four places (`AUDIT.md`, finding 4).

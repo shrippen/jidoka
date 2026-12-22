@@ -26,6 +26,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"jidoka/internal/conf"
 	"jidoka/internal/cron"
 	"jidoka/internal/db"
 	"jidoka/internal/i18n"
@@ -34,8 +35,7 @@ import (
 )
 
 const (
-	tickEvery       = time.Second
-	defaultParallel = 2
+	tickEvery = time.Second
 
 	// abortedLookback is how many runs redoAborted reads to find the last slot's.
 	abortedLookback = 20
@@ -521,7 +521,7 @@ func (p *Planner) parallel() int {
 	if p.set.Settings.MaxParallel > 0 {
 		return p.set.Settings.MaxParallel
 	}
-	return defaultParallel
+	return conf.DefaultMaxParallel
 }
 
 // expire drops items whose job is gone or inactive, and scheduled items

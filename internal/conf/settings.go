@@ -17,12 +17,11 @@ import (
 const settingsFile = "settings"
 
 const (
-	defaultZone     = "Europe/Berlin"
-	defaultKeepDays = 180
-	defaultKeepRuns = 500
-	defaultParallel = 2
-	defaultProfile  = StandardProfile
-	defaultRemind   = "24h"
+	defaultZone        = "Europe/Berlin"
+	defaultKeepDays    = 180
+	DefaultKeepRuns    = 500
+	DefaultMaxParallel = 2
+	defaultRemind      = "24h"
 )
 
 // StandardProfile is the profile every fallback goes through; it must exist.
@@ -75,9 +74,9 @@ func defaults() model.Settings {
 	return model.Settings{
 		Zone:        loc,
 		Locale:      string(i18n.DefaultLocale),
-		MaxParallel: defaultParallel,
+		MaxParallel: DefaultMaxParallel,
 		Keep:        defaultKeepDays * hoursPerDay * time.Hour,
-		KeepRuns:    defaultKeepRuns,
+		KeepRuns:    DefaultKeepRuns,
 	}
 }
 
@@ -136,7 +135,7 @@ func ParseSettings(src []byte) (model.Settings, *model.LoadError) {
 // standard profile every fallback goes through (B8).
 func DefaultDraft() Draft {
 	d := Draft{Profiles: map[string][]DraftRule{
-		defaultProfile: {{
+		StandardProfile: {{
 			On:       []string{"fail", "timeout", "missed", "invalid"},
 			Channels: []string{chApprise, chMail},
 			Remind:   defaultRemind,
@@ -215,8 +214,8 @@ func buildSettings(is *issues, raw Draft) model.Settings {
 
 	// Every fallback (a job without [[notify]], reload, invalid, a failed
 	// repo fetch) goes through the standard profile (B8).
-	if len(s.Profiles[defaultProfile]) == 0 {
-		is.at(profilesSect, anyIdx, defaultProfile, i18n.M("conf.no_standard"))
+	if len(s.Profiles[StandardProfile]) == 0 {
+		is.at(profilesSect, anyIdx, StandardProfile, i18n.M("conf.no_standard"))
 	}
 
 	return s

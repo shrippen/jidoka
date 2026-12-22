@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"jidoka/internal/conf"
 	"jidoka/internal/crypto"
 	"jidoka/internal/db"
 	"jidoka/internal/model"
@@ -20,8 +21,6 @@ const (
 	RulesJob     RulesFrom = "job"     // [[notify]] in job.toml
 	RulesProfile RulesFrom = "profile" // notify_profile, or "standard"
 )
-
-const defaultProfile = "standard"
 
 // Rules are the effective notification rules of a job (M11). The index in
 // List is the one the test-message action takes.
@@ -160,17 +159,15 @@ func durations(ticks []Tick) []Duration {
 	return out
 }
 
-// rulesOf: the job's own rules replace the profile, never merge (M4).
+// rulesOf is the rules in force with where they come from (M11).
 func rulesOf(set model.Set, job *model.Job) Rules {
-	if job.Rules != nil {
-		return Rules{From: RulesJob, File: job.File, List: job.Rules}
+	list, profile := conf.RulesOf(set.Settings, job)
+	r := Rules{From: RulesProfile, File: job.File, Profile: profile, List: list}
+	if profile == "" {
+		r.From = RulesJob
 	}
 
-	name := job.Profile
-	if name == "" {
-		name = defaultProfile
-	}
-	return Rules{From: RulesProfile, File: job.File, Profile: name, List: set.Settings.Profiles[name]}
+	return r
 }
 
 // namedSecrets lists the job's secrets with their presence.

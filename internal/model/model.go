@@ -8,7 +8,10 @@
 //	          watch ──► JobState ──► alerts ──► Delivery
 package model
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // Kind tells a scripted job from an external watch (watch.toml).
 type Kind string
@@ -118,6 +121,19 @@ type Rule struct {
 	Tail     int           // last lines of output; -1 = default (20)
 	Digest   string        // "daily 08:00", "weekly Mon 08:00"; "" = at once
 	Attach   bool          // attach_output: whole output as mail attachment
+}
+
+// Hears reports whether the rule listens to ev.
+func (r Rule) Hears(ev Event) bool { return slices.Contains(r.On, ev) }
+
+// Threshold is how many slots in a row it takes until the rule speaks of
+// ev; after counts slots, so it only holds back fail and timeout.
+func (r Rule) Threshold(ev Event) int {
+	if ev != EvFail && ev != EvTimeout {
+		return 1
+	}
+
+	return max(r.After, 1)
 }
 
 // Job is one folder under /jobs, scripted (job.toml) or watched (watch.toml).

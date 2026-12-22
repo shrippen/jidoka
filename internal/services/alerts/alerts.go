@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"jidoka/internal/conf"
 	"jidoka/internal/drivers/apprise"
 	"jidoka/internal/drivers/smtp"
 	"jidoka/internal/model"
@@ -51,8 +52,6 @@ const (
 	// noteFileFixedState is its state line.
 	noteFileFixedState = "alert.file_fixed"
 
-	defaultProfile = "standard"
-	defaultTail    = 20
 	// DefaultLocale is used when the settings name no known language.
 	DefaultLocale = "de"
 	globalName    = "Jidoka"
@@ -154,26 +153,11 @@ func subjectOf(set model.Set, id, name string) subject {
 	return subject{id: id, key: id, name: name, job: job}
 }
 
-// rulesOf: the job's own rules replace the profile, never merge (M3, M4).
-// Rules == nil means "use the profile"; an empty non-nil slice means none.
+// rulesOf is the rule list in force for job.
 func rulesOf(set model.Set, job *model.Job) []model.Rule {
-	if job != nil && job.Rules != nil {
-		return job.Rules
-	}
-	name := defaultProfile
-	if job != nil && job.Profile != "" {
-		name = job.Profile
-	}
-	return set.Settings.Profiles[name]
-}
+	rules, _ := conf.RulesOf(set.Settings, job)
 
-func hasEvent(r model.Rule, ev model.Event) bool {
-	for _, e := range r.On {
-		if e == ev {
-			return true
-		}
-	}
-	return false
+	return rules
 }
 
 // Started reports that a run began (M2, S). Only the first attempt of a slot.
@@ -454,7 +438,7 @@ func (e *Engine) recoverOf(set model.Set, sub subject, now time.Time, run *model
 // firstOf picks the first event, in the given order, the rule listens to.
 func firstOf(r model.Rule, evs []model.Event) (model.Event, bool) {
 	for _, ev := range evs {
-		if hasEvent(r, ev) {
+		if r.Hears(ev) {
 			return ev, true
 		}
 	}
@@ -480,7 +464,7 @@ func (e *Engine) fire(set model.Set, sub subject, it item, run *model.Run) error
 	}
 
 	for _, rule := range rulesOf(set, sub.job) {
-		if !hasEvent(rule, it.Event) {
+		if !rule.Hears(it.Event) {
 			continue
 		}
 
@@ -530,7 +514,7 @@ func (e *Engine) disturb(set model.Set, sub subject, ev model.Event, run *model.
 	}
 	if d != nil && d.Event != ev && (oneShot || d.Event == model.EvMissed || d.Event == model.EvInvalid) {
 		for i, r := range rulesOf(set, sub.job) {
-			if hasEvent(r, ev) {
+			if r.Hears(ev) {
 				delete(d.Sent, i)
 			}
 		}
@@ -566,13 +550,13 @@ func (e *Engine) disturb(set model.Set, sub subject, ev model.Event, run *model.
 
 func (e *Engine) firstMessages(set model.Set, sub subject, d *Disturbance, run *model.Run, now time.Time) error {
 	for i, rule := range rulesOf(set, sub.job) {
-		if !hasEvent(rule, d.Event) {
+		if !rule.Hears(d.Event) {
 			continue
 		}
 		if _, spoke := d.Sent[i]; spoke {
 			continue
 		}
-		if d.Streak < threshold(rule, d.Event) {
+		if d.Streak < rule.Threshold(d.Event) {
 			continue
 		}
 
@@ -585,14 +569,6 @@ func (e *Engine) firstMessages(set model.Set, sub subject, d *Disturbance, run *
 		d.Sent[i] = now
 	}
 	return nil
-}
-
-// threshold: after counts slots, so it only holds back fail and timeout.
-func threshold(r model.Rule, ev model.Event) int {
-	if ev != model.EvFail && ev != model.EvTimeout {
-		return 1
-	}
-	return max(r.After, 1)
 }
 
 // Remind queues reminders for open disturbances. Tick calls it.
@@ -630,7 +606,7 @@ func (e *Engine) remindOne(set model.Set, d Disturbance, now time.Time) error {
 	changed := false
 	for i, rule := range rulesOf(set, sub.job) {
 		last, spoke := d.Sent[i]
-		if !spoke || rule.Remind <= 0 || !hasEvent(rule, d.Event) {
+		if !spoke || rule.Remind <= 0 || !rule.Hears(d.Event) {
 			continue
 		}
 		if now.Before(last.Add(rule.Remind)) {

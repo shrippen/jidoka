@@ -10,6 +10,26 @@ import (
 // tailDefault is Rule.Tail when tail is not set (-1 = default, M8).
 const tailDefault = -1
 
+// DefaultTail is how many output lines a message has for that default.
+const DefaultTail = 20
+
+// RulesOf gives the notification rules in force for job and the profile
+// they come from, "" for the job's own. Own rules replace the profile,
+// never merge (M3, M4); an empty non-nil list means none. A nil job (global
+// or removed) has the standard profile.
+func RulesOf(s model.Settings, job *model.Job) ([]model.Rule, string) {
+	if job != nil && job.Rules != nil {
+		return job.Rules, ""
+	}
+
+	name := StandardProfile
+	if job != nil && job.Profile != "" {
+		name = job.Profile
+	}
+
+	return s.Profiles[name], name
+}
+
 // rawRule is one [[notify]] or [[profiles.<name>]] table.
 type rawRule struct {
 	On           []string `toml:"on,omitempty"`

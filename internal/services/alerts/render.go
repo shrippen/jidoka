@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"jidoka/internal/conf"
 	"jidoka/internal/drivers/apprise"
 	"jidoka/internal/i18n"
 	"jidoka/internal/model"
@@ -53,7 +54,7 @@ func (e *Engine) fillRun(set model.Set, it *item, rule model.Rule, run model.Run
 
 	n := rule.Tail
 	if n < 0 {
-		n = defaultTail
+		n = conf.DefaultTail
 	}
 	it.Tail = lastLines(run.Output, n)
 	if rule.Attach {

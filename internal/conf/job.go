@@ -96,7 +96,7 @@ func (c jobCtx) common(j *model.Job, name, desc, link string, tags []string, zon
 	}
 	j.Rules = buildRules(is, "notify", rules, tagMap, c.check)
 
-	j.Profile = defaultProfile
+	j.Profile = StandardProfile
 	if profile == "" {
 		return
 	}

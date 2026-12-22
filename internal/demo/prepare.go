@@ -29,12 +29,11 @@ import (
 )
 
 const (
-	dbFile          = "jidoka.db"
-	jobsDir         = "jobs"
-	markFile        = ".jidoka-demo"
-	envKey          = "MASTER_KEY"
-	dataMode        = 0o700
-	defaultKeepRuns = 500
+	dbFile   = "jidoka.db"
+	jobsDir  = "jobs"
+	markFile = ".jidoka-demo"
+	envKey   = "MASTER_KEY"
+	dataMode = 0o700
 )
 
 // ErrNotDemo means the data folder holds something that is not a demo.
@@ -141,7 +140,7 @@ func initKey(dataDir, key string) error {
 func seed(q db.Queryer, d data, set model.Set, now time.Time) error {
 	b := builder{now: now, keepRuns: set.Settings.KeepRuns}
 	if b.keepRuns <= 0 {
-		b.keepRuns = defaultKeepRuns
+		b.keepRuns = conf.DefaultKeepRuns
 	}
 
 	hist := map[string]history{}

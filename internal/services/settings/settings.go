@@ -74,8 +74,8 @@ type Config struct {
 type Service struct {
 	cfg Config
 
-	// saveMu serialises Save and SaveProfiles: both read the one
-	// document and write it back whole, so one would drop the other's
+	// saveMu serialises Save, SaveProfiles and Import: each reads the one
+	// document and writes it back whole, so one would drop the other's
 	// change.
 	saveMu sync.Mutex
 }
@@ -228,18 +228,7 @@ func (s *Service) Save(f Form, actor string) (Errors, error) {
 		return errs, nil
 	}
 
-	doc, err := conf.EncodeDraft(d)
-	if err != nil {
-		return nil, err
-	}
-
-	err = db.WithTx(s.cfg.DB, func(tx *sql.Tx) error {
-		if err := repos.PutSettings(tx, string(doc)); err != nil {
-			return err
-		}
-		return repos.AddAudit(tx, actor, auditAction, auditTarget, s.cfg.Now())
-	})
-	if err != nil {
+	if err := s.put(d, actor, auditTarget); err != nil {
 		return nil, err
 	}
 
@@ -249,6 +238,21 @@ func (s *Service) Save(f Form, actor string) (Errors, error) {
 
 	_, err = s.cfg.Jobs.Revalidate()
 	return nil, err
+}
+
+// put writes the document and its audit entry.
+func (s *Service) put(d conf.Draft, actor, target string) error {
+	doc, err := conf.EncodeDraft(d)
+	if err != nil {
+		return err
+	}
+
+	return db.WithTx(s.cfg.DB, func(tx *sql.Tx) error {
+		if err := repos.PutSettings(tx, string(doc)); err != nil {
+			return err
+		}
+		return repos.AddAudit(tx, actor, auditAction, target, s.cfg.Now())
+	})
 }
 
 // wantsSeal reports whether an edit sets a value.

@@ -2,10 +2,14 @@ package web
 
 import (
 	"html/template"
+	"io"
 	"net/http"
+	"net/url"
+	"slices"
 	"strings"
 
 	"jidoka/internal/model"
+	"jidoka/internal/services/secrets"
 	"jidoka/internal/services/settings"
 )
 
@@ -14,6 +18,9 @@ import (
 //	GET  /settings          the form
 //	POST /settings          check; errors: 400 and the form again; else back to
 //	                        /settings?saved=1 (post, redirect, get)
+//	GET  /settings/export   the settings and profiles as YAML, no secrets
+//	POST /settings/import   field file; errors: 400 and the page; else back to
+//	                        /settings?imported=1&unset=<secret still to set>…
 const (
 	settingsPath   = "/settings"
 	paramSaved     = "saved"
@@ -22,11 +29,23 @@ const (
 	fieldClearPre  = "clear_"
 	fieldTagName   = "tag_name"
 	fieldTagTag    = "tag_tag"
+
+	exportPath    = settingsPath + "/export"
+	importPath    = settingsPath + "/import"
+	exportName    = "jidoka-settings.yaml"
+	fieldFile     = "file"
+	paramImported = "imported"
+	paramUnset    = "unset"
+
+	errKeyExportBroken = "error.export_broken"
+	errKeyExportSecret = "error.export_secret"
 )
 
 func (s *Server) registerSettings() {
 	s.mux.HandleFunc("GET "+settingsPath, s.authed(s.pageSettings))
 	s.mux.HandleFunc("POST "+settingsPath, s.authed(s.actSettings))
+	s.mux.HandleFunc("GET "+exportPath, s.authed(s.getExport))
+	s.mux.HandleFunc("POST "+importPath, s.authed(s.actImport))
 }
 
 // formFields are the fields of settings.html; an error about anything
@@ -45,6 +64,11 @@ type settingsPage struct {
 	Rest    []model.LoadError
 	Saved   bool
 	Secrets []string
+
+	Imported bool
+	// Unset are the secrets to set after an import.
+	Unset        []string
+	ImportErrors []model.LoadError
 }
 
 // Err is the error of a field; the zero value when it has none.
@@ -105,7 +129,10 @@ func (s *Server) pageSettings(w http.ResponseWriter, r *http.Request, sess *sess
 		return
 	}
 
-	p.Saved = r.URL.Query().Get(paramSaved) == savedYes
+	q := r.URL.Query()
+	p.Saved = q.Get(paramSaved) == savedYes
+	p.Imported = q.Get(paramImported) == savedYes
+	p.Unset = stillUnset(q[paramUnset], p.SecretSet)
 	s.page(w, r, sess, "settings", http.StatusOK, p)
 }
 
@@ -145,6 +172,85 @@ func (s *Server) actSettings(w http.ResponseWriter, r *http.Request, sess *sessi
 	p.Form = f
 
 	s.page(w, r, sess, "settings", http.StatusBadRequest, p)
+}
+
+// stillUnset keeps the names from the address that are Jidoka's own
+// secrets and have no value yet.
+func stillUnset(names []string, set map[string]bool) []string {
+	var out []string
+	for _, o := range secrets.OwnSecrets() {
+		if slices.Contains(names, o.Name) && !set[o.Name] {
+			out = append(out, o.Name)
+		}
+	}
+	return out
+}
+
+// getExport sends the settings as a file.
+func (s *Server) getExport(w http.ResponseWriter, r *http.Request, sess *session) {
+	if s.deps.Config == nil {
+		s.missing(w, r, sess)
+		return
+	}
+
+	doc, err := s.deps.Config.Export()
+	if err != nil {
+		s.actionFail(w, r, sess, err)
+		return
+	}
+
+	h := w.Header()
+	h.Set("Content-Type", "application/yaml; charset=utf-8")
+	h.Set("Content-Disposition", `attachment; filename="`+exportName+`"`)
+	h.Set("Cache-Control", noStoreCache)
+	if _, err := w.Write(doc); err != nil {
+		s.log.Debug("write export", "err", err)
+	}
+}
+
+// actImport replaces the settings by an uploaded export. The page never
+// repeats the file: someone may have put access data into it.
+func (s *Server) actImport(w http.ResponseWriter, r *http.Request, sess *session) {
+	if s.deps.Config == nil {
+		s.missing(w, r, sess)
+		return
+	}
+
+	src, err := upload(r, fieldFile)
+	if err != nil {
+		s.fail(w, r, sess, http.StatusBadRequest, errKeyBad)
+		return
+	}
+	res, err := s.deps.Config.Import(src, actor(sess))
+	if err != nil {
+		s.actionFail(w, r, sess, err)
+		return
+	}
+	if len(res.Errors) == 0 {
+		q := url.Values{paramImported: {savedYes}, paramUnset: res.Unset}
+		http.Redirect(w, r, settingsPath+"?"+q.Encode(), http.StatusSeeOther)
+		return
+	}
+
+	p, err := s.settingsView(nil)
+	if err != nil {
+		s.log.Error("settings", "err", err)
+		s.fail(w, r, sess, http.StatusInternalServerError, errKeyInternal)
+		return
+	}
+	p.ImportErrors = res.Errors.List()
+	s.page(w, r, sess, "settings", http.StatusBadRequest, p)
+}
+
+// upload is the content of an uploaded file; authed limits its size.
+func upload(r *http.Request, field string) ([]byte, error) {
+	f, _, err := r.FormFile(field)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	return io.ReadAll(f)
 }
 
 // formOf reads the posted fields.

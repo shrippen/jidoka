@@ -26,6 +26,21 @@
   {{if .Saved}}
   <section class="callout callout-ok" role="status"><p><strong>{{t "settings.saved"}}</strong></p></section>
   {{end}}
+  {{if .Imported}}
+  <section class="callout callout-ok" role="status"><p><strong>{{t "settings.imported"}}</strong></p></section>
+  {{end}}
+  {{with .Unset}}
+  <section class="callout callout-warn" role="alert">
+    <p><strong>! {{t "settings.import_unset"}}</strong></p>
+    {{range .}}<p><a href="/secrets?name={{.}}#new"><code>{{.}}</code></a></p>{{end}}
+  </section>
+  {{end}}
+  {{with .ImportErrors}}
+  <section class="callout callout-danger" role="alert">
+    <p><strong>✕ {{t "settings.not_imported"}}</strong></p>
+    {{range .}}<p><code>{{.Field}}</code>: {{loadMsg .}}</p>{{end}}
+  </section>
+  {{end}}
   {{if .NoChannel}}
   <section class="callout callout-warn" role="alert"><p><strong>! {{t "board.no_channel"}}</strong></p></section>
   {{end}}
@@ -113,7 +128,7 @@
     <p class="muted">{{t "settings.apprise_hint"}}</p>
     <div class="field">
       <label for="s-apprise-url">{{t "settings.apprise_url"}}</label>
-      <input class="input" id="s-apprise-url" name="apprise_url" value="{{.Form.AppriseURL}}" placeholder="http://apprise:8000/notify/jidoka" {{.Bad "channels.apprise.url"}}>
+      <input class="input" id="s-apprise-url" name="apprise_url" value="{{.Form.AppriseURL}}" placeholder="http://apprise:8000/notify" {{.Bad "channels.apprise.url"}}>
       {{template "fielderr" (.Err "channels.apprise.url")}}
     </div>
     {{template "secretfield" (.Secret "APPRISE_KEY")}}
@@ -179,6 +194,21 @@
     {{else}}
     <p class="muted">{{t "channels.no_profiles"}}</p>
     {{end}}
+  </section>
+
+  <section>
+    <h2>{{t "settings.transfer"}}</h2>
+    <p class="muted">{{t "settings.export_hint"}}</p>
+    <div class="btn-row"><a class="btn btn-outline btn-sm" href="/settings/export" download>{{t "settings.export"}}</a></div>
+    <form class="form" method="post" action="/settings/import" enctype="multipart/form-data">
+      {{template "csrf" $.CSRF}}
+      <div class="field">
+        <label for="s-file">{{t "settings.import_file"}}</label>
+        <input class="input" id="s-file" name="file" type="file" accept=".yaml,.yml" required>
+        <span class="field-hint">{{t "settings.import_hint"}}</span>
+      </div>
+      <button class="btn btn-outline" type="submit">{{t "settings.import"}}</button>
+    </form>
   </section>
 </main>
 {{end}}

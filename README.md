@@ -341,6 +341,26 @@ gespeichert (ohne `MASTER_KEY` geht das nicht). Die Seite zeigt nie einen
 gespeicherten Wert, nur „gesetzt“. Ein leeres Feld behält den Wert; „Gespeicherten Wert
 entfernen“ löscht ihn. Die Seite „Geheimnisse“ führt sie weiter auf.
 
+### Export und Import
+
+„Als YAML exportieren“ lädt Einstellungen und Profile als
+`jidoka-settings.yaml`, „Importieren“ ersetzt beides durch eine solche
+Datei. Geprüft wird wie beim Speichern; mit einem Fehler bleibt alles
+unverändert.
+
+Die Datei enthält keine Geheimnisse:
+
+- `secrets` nennt nur die Namen der gesetzten Geheimnisse von Jidoka. Nach
+  dem Import zeigt die Seite, welche hier noch fehlen.
+- `left_out` nennt Felder, deren Wert Zugangsdaten enthielt: Adressen mit
+  Benutzer, Passwort, `?…` oder `#…`, eine Apprise-Adresse mit Schlüssel
+  (`…/notify/<Schlüssel>`), einen SMTP-Server mit `@` und jeden Text mit
+  dem Wert eines gespeicherten Geheimnisses. Der Import nimmt dafür den
+  Wert, der hier schon steht; fehlt er auch hier, nennt er das Feld und
+  speichert nichts.
+- Geheimnisse unter 6 Zeichen erkennt der Export nicht, wie beim Verdecken
+  in Ausgaben.
+
 ### Profile und Regeln
 
 Ein Profil ist eine Liste von Regeln, siehe

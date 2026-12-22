@@ -70,6 +70,8 @@ error:
   no_key: MASTER_KEY fehlt. Ohne ihn lässt sich nichts speichern.
   secret_name: Der Name muss mit einem Großbuchstaben beginnen und nur A-Z, 0-9 und _ enthalten.
   secret_empty: Der Wert fehlt.
+  export_broken: Die gespeicherten Einstellungen lassen sich nicht lesen. Es gibt nichts zu exportieren.
+  export_secret: "Der Export enthielte den Text eines gespeicherten Geheimnisses, z. B. in einem Profil. Dort entfernen oder das Geheimnis ändern."
   unavailable: Dieser Teil von Jidoka ist gerade nicht verfügbar.
 
 alert:
@@ -398,6 +400,19 @@ settings:
   secret_hint_apprise_key: "Wird nie angezeigt, Geheimnis"
   secret_hint_smtp_password: "Wird nie angezeigt, Geheimnis"
   secret_hint_heartbeat_url: "Wird nie angezeigt, Geheimnis (z. B. Push-Adresse von Uptime Kuma)"
+  transfer: Export und Import
+  export: Als YAML exportieren
+  export_hint: "Einstellungen und Profile als Datei, ohne Geheimnisse. Felder mit Zugangsdaten (z. B. eine Adresse mit Passwort) fehlen darin und stehen unter left_out."
+  import: Importieren
+  import_file: Exportierte Datei
+  import_hint: "Ersetzt alle Einstellungen und Profile. Geheimnisse und ausgelassene Felder behalten den Wert, den sie hier haben."
+  imported: Importiert. Alle Jobs wurden neu geprüft.
+  import_unset: "Diese Geheimnisse fehlen hier noch:"
+  not_imported: Nicht importiert. Die Einstellungen sind unverändert.
+  left_out: "Fehlt im Export, weil dort Zugangsdaten standen. Erst hier eintragen und speichern oder in der Datei ergänzen."
+  file_key: 'Zeile {line}: unbekannter Schlüssel "{key}"'
+  file_value: "Zeile {line}: nicht lesbar"
+  file_yaml: Das ist keine exportierte YAML-Datei.
 
 profiles:
   title: Profile

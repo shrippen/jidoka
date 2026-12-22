@@ -32,15 +32,15 @@ func RulesOf(s model.Settings, job *model.Job) ([]model.Rule, string) {
 
 // rawRule is one [[notify]] or [[profiles.<name>]] table.
 type rawRule struct {
-	On           []string `toml:"on,omitempty"`
-	Channels     []string `toml:"channels,omitempty"`
-	To           []string `toml:"to,omitempty"`
-	After        int      `toml:"after,omitempty"`
-	Remind       string   `toml:"remind,omitempty"`
-	Urgent       bool     `toml:"urgent,omitempty"`
-	Tail         *int     `toml:"tail,omitempty"`
-	Digest       string   `toml:"digest,omitempty"`
-	AttachOutput bool     `toml:"attach_output,omitempty"`
+	On           []string `toml:"on,omitempty" yaml:"on,omitempty"`
+	Channels     []string `toml:"channels,omitempty" yaml:"channels,omitempty"`
+	To           []string `toml:"to,omitempty" yaml:"to,omitempty"`
+	After        int      `toml:"after,omitempty" yaml:"after,omitempty"`
+	Remind       string   `toml:"remind,omitempty" yaml:"remind,omitempty"`
+	Urgent       bool     `toml:"urgent,omitempty" yaml:"urgent,omitempty"`
+	Tail         *int     `toml:"tail,omitempty" yaml:"tail,omitempty"`
+	Digest       string   `toml:"digest,omitempty" yaml:"digest,omitempty"`
+	AttachOutput bool     `toml:"attach_output,omitempty" yaml:"attach_output,omitempty"`
 }
 
 // buildRules validates the tables of one section (e.g. "notify").

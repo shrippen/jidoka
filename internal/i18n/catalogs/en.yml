@@ -70,6 +70,8 @@ error:
   no_key: MASTER_KEY is missing. Nothing can be stored without it.
   secret_name: The name must start with a capital letter and contain only A-Z, 0-9 and _.
   secret_empty: The value is missing.
+  export_broken: The stored settings cannot be read. There is nothing to export.
+  export_secret: "The export would contain the text of a stored secret, e.g. in a profile. Remove it there or change the secret."
   unavailable: This part of Jidoka is not available right now.
 
 alert:
@@ -398,6 +400,19 @@ settings:
   secret_hint_apprise_key: "Never shown, a secret"
   secret_hint_smtp_password: "Never shown, a secret"
   secret_hint_heartbeat_url: "Never shown, a secret (e.g. push address of Uptime Kuma)"
+  transfer: Export and import
+  export: Export as YAML
+  export_hint: "Settings and profiles as a file, without secrets. Fields with access data (e.g. an address with a password) are missing there and listed under left_out."
+  import: Import
+  import_file: Exported file
+  import_hint: "Replaces all settings and profiles. Secrets and left out fields keep the value they have here."
+  imported: Imported. Every job was checked again.
+  import_unset: "These secrets are still missing here:"
+  not_imported: Not imported. The settings are unchanged.
+  left_out: "Missing in the export because it held access data. Enter and save it here first, or add it to the file."
+  file_key: 'Line {line}: unknown key "{key}"'
+  file_value: "Line {line}: not readable"
+  file_yaml: This is not an exported YAML file.
 
 profiles:
   title: Profiles

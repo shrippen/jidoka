@@ -118,10 +118,8 @@ func (s *Server) sessionOf(r *http.Request) *session {
 func (s *Server) csrfOK(r *http.Request, sess *session) bool {
 	submitted := r.Header.Get(csrfHeader)
 	if submitted == "" {
-		if err := r.ParseForm(); err != nil {
-			return false
-		}
-		submitted = r.PostForm.Get(csrfField)
+		// Reads an upload form (multipart) too.
+		submitted = r.PostFormValue(csrfField)
 	}
 	return access.CheckCSRF(sess.Token, submitted)
 }

@@ -12,6 +12,7 @@ import (
 	"jidoka/internal/services/ops"
 	"jidoka/internal/services/plan"
 	"jidoka/internal/services/secrets"
+	"jidoka/internal/services/settings"
 	"jidoka/internal/services/watch"
 )
 
@@ -118,6 +119,10 @@ func (s *Server) actionFail(w http.ResponseWriter, r *http.Request, sess *sessio
 		code, key = http.StatusBadRequest, errKeySecretVal
 	case errors.Is(err, crypto.ErrMissingKey):
 		code, key = http.StatusConflict, errKeyNoKey
+	case errors.Is(err, settings.ErrBroken):
+		code, key = http.StatusConflict, errKeyExportBroken
+	case errors.Is(err, settings.ErrHoldsSecret):
+		code, key = http.StatusConflict, errKeyExportSecret
 	}
 
 	if code == http.StatusInternalServerError {

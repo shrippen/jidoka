@@ -30,6 +30,7 @@ import (
 	"jidoka/internal/crypto"
 	"jidoka/internal/db"
 	"jidoka/internal/drivers/proc"
+	"jidoka/internal/i18n"
 	"jidoka/internal/model"
 	"jidoka/internal/redact"
 	"jidoka/internal/repos"
@@ -54,8 +55,6 @@ const (
 	privMode = 0o700
 	// passMode: others may enter, not list (state/, home/, tmp/).
 	passMode = 0o711
-
-	msgNoMasterKey = "MASTER_KEY fehlt"
 )
 
 // Config is what the runs need from the process settings.
@@ -182,7 +181,7 @@ func (s *Service) Execute(ctx context.Context, job *model.Job, trig model.Trigge
 	if err != nil {
 		// Nothing stored: report it to the caller, not to the database.
 		slog.Error("run not stored", "job", job.ID, "err", err)
-		run.State, run.Error, run.Ended = model.RunFail, err.Error(), time.Now().UTC()
+		run.State, run.Error, run.Ended = model.RunFail, sysError(err), time.Now().UTC()
 		return run
 	}
 
@@ -228,19 +227,19 @@ func (s *Service) execute(ctx context.Context, job *model.Job, run *model.Run) {
 		run.Output = mask.String(run.Output)
 		run.Summary = mask.String(run.Summary)
 		run.Message = mask.String(run.Message)
-		run.Error = mask.String(run.Error)
+		run.Error.Text = mask.String(run.Error.Text)
 		run.Ended = time.Now().UTC()
 	}()
 
-	sec, errMsg := s.resolve(job)
-	if errMsg != "" {
-		run.State, run.Error = model.RunFail, errMsg
+	sec, reason := s.resolve(job)
+	if reason.Text != "" {
+		run.State, run.Error = model.RunFail, reason
 		return
 	}
 
 	uid, err := s.uidFor(job)
 	if err != nil {
-		run.State, run.Error = model.RunFail, err.Error()
+		run.State, run.Error = model.RunFail, sysError(err)
 		return
 	}
 
@@ -248,7 +247,7 @@ func (s *Service) execute(ctx context.Context, job *model.Job, run *model.Run) {
 
 	tmp, err := s.prepare(job, run, uid)
 	if err != nil {
-		run.State, run.Error = model.RunFail, err.Error()
+		run.State, run.Error = model.RunFail, sysError(err)
 		return
 	}
 	defer s.dropTmp(job.ID, uid, tmp)
@@ -285,7 +284,7 @@ func (s *Service) execute(ctx context.Context, job *model.Job, run *model.Run) {
 		run.State = model.RunAborted
 	default:
 		run.State = model.RunFail
-		run.Error = fmt.Sprint(res.Err)
+		run.Error = sysError(res.Err)
 	}
 }
 
@@ -301,19 +300,24 @@ func (s *Service) masker() *redact.Masker {
 }
 
 // resolve returns the job's secrets, or the reason the run cannot start.
-func (s *Service) resolve(job *model.Job) (map[string]string, string) {
+func (s *Service) resolve(job *model.Job) (map[string]string, model.RunError) {
 	vals, missing, err := s.sec.Resolve(job.Secrets)
 	if errors.Is(err, crypto.ErrMissingKey) {
-		return nil, msgNoMasterKey
+		return nil, i18n.RunError(i18n.RunErrNoKey, "")
 	}
 	if err != nil {
-		return nil, err.Error()
+		return nil, sysError(err)
 	}
 	if len(missing) > 0 {
-		return nil, "Geheimnis fehlt: " + strings.Join(missing, ", ")
+		return nil, i18n.RunError(i18n.RunErrSecret, strings.Join(missing, ", "))
 	}
 
-	return vals, ""
+	return vals, model.RunError{}
+}
+
+// sysError is an error of the system: no catalog text.
+func sysError(err error) model.RunError {
+	return model.RunError{Text: fmt.Sprint(err)}
 }
 
 // uidFor returns the job's own uid; 0 without UIDBase (no switch).

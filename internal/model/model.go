@@ -255,9 +255,19 @@ type Run struct {
 	Summary string // JIDOKA_SUMMARY
 	Message string // JIDOKA_NOTIFY
 	Output  string // redacted, capped (J6)
-	Error   string // Jidoka's own reason, e.g. missing secret
+	Error   RunError
 	Commit  string // jobs commit the run used
 	Dry     bool
+}
+
+// RunError is Jidoka's own reason for a run that failed or did not happen,
+// e.g. a missing secret; the zero value is none.
+type RunError struct {
+	Text string // English or as the system gave it; for logs, API and CLI
+	// Key is the catalog text for the UI and messages (i18n.RunErrorText);
+	// "" for an error of the system.
+	Key   string
+	Names string // the secrets it is about: "A, B"
 }
 
 // Duration is the run's length; for a running run up to now.

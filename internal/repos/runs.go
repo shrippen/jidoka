@@ -10,31 +10,31 @@ import (
 
 // runCols is every column of runs, in scanRun's order.
 const runCols = `id, job, trigger, state, slot, attempt, started_at, ended_at,
-	exit_code, summary, message, output, error, jobs_commit, dry`
+	exit_code, summary, message, output, error, error_key, error_names, jobs_commit, dry`
 
 // runColsSlim leaves out the bulky texts: lists, ticks and the timetable
 // need state and times, not the output.
 const runColsSlim = `id, job, trigger, state, slot, attempt, started_at, ended_at,
-	exit_code, summary, '' AS message, '' AS output, error, jobs_commit, dry`
+	exit_code, summary, '' AS message, '' AS output, error, error_key, error_names, jobs_commit, dry`
 
 func scanRun(s scanner) (model.Run, error) {
 	var (
-		r                     model.Run
-		trig, state           string
-		slot, started         string
-		ended                 sql.NullString
-		exit                  sql.NullInt64
-		dry                   int
-		summary, msg, out, er string
+		r                 model.Run
+		trig, state       string
+		slot, started     string
+		ended             sql.NullString
+		exit              sql.NullInt64
+		dry               int
+		summary, msg, out string
 	)
 	err := s.Scan(&r.ID, &r.Job, &trig, &state, &slot, &r.Attempt, &started, &ended,
-		&exit, &summary, &msg, &out, &er, &r.Commit, &dry)
+		&exit, &summary, &msg, &out, &r.Error.Text, &r.Error.Key, &r.Error.Names, &r.Commit, &dry)
 	if err != nil {
 		return r, err
 	}
 
 	r.Trigger, r.State = model.Trigger(trig), model.RunState(state)
-	r.Summary, r.Message, r.Output, r.Error = summary, msg, out, er
+	r.Summary, r.Message, r.Output = summary, msg, out
 	r.Dry = dry != 0
 	if r.Slot, err = parseTime(slot); err != nil {
 		return r, err
@@ -77,9 +77,11 @@ func FinishRun(q db.Queryer, r model.Run) error {
 		exit = *r.Exit
 	}
 	_, err := q.Exec(`UPDATE runs SET state = ?, ended_at = ?, exit_code = ?,
-		summary = ?, message = ?, output = ?, error = ? WHERE id = ?`,
+		summary = ?, message = ?, output = ?,
+		error = ?, error_key = ?, error_names = ? WHERE id = ?`,
 		string(r.State), db.TimeStr(r.Ended), exit,
-		r.Summary, r.Message, r.Output, r.Error, r.ID)
+		r.Summary, r.Message, r.Output,
+		r.Error.Text, r.Error.Key, r.Error.Names, r.ID)
 	return err
 }
 

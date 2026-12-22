@@ -41,14 +41,14 @@ func (e *Engine) baseItem(set model.Set, sub subject, ev model.Event, at time.Ti
 
 // fillRun copies what M8 wants from the run: duration, summary, tail,
 // optional whole output. Rule.Tail -1 = default, 0 = none.
-func (e *Engine) fillRun(it *item, rule model.Rule, run model.Run, now time.Time) {
+func (e *Engine) fillRun(set model.Set, it *item, rule model.Rule, run model.Run, now time.Time) {
 	it.RunID = run.ID
 	it.Summary, it.Message = run.Summary, run.Message
 	if !run.Started.IsZero() {
 		it.Duration = run.Duration(now)
 	}
 	if it.Detail == "" {
-		it.Detail = run.Error
+		it.Detail = i18n.RunErrorText(run.Error, i18n.Locale(localeOf(set)))
 	}
 
 	n := rule.Tail

@@ -35,7 +35,7 @@ type Tick struct {
 	End     time.Time     // zero while running
 	Length  time.Duration // up to now while running
 	Summary string
-	Error   string // Jidoka's own reason, e.g. a missing secret
+	Error   model.RunError
 	Exit    *int
 }
 

@@ -39,7 +39,7 @@
           <dt>{{t "run.trigger"}}</dt><dd>{{t (print "trigger." .Run.Trigger)}}</dd>
           <dt>{{t "run.attempt"}}</dt><dd>{{.Run.Attempt}}</dd>
           {{if .Run.Summary}}<dt>{{t "run.summary"}}</dt><dd>{{.Run.Summary}}</dd>{{end}}
-          {{if .Run.Error}}<dt>{{t "run.error"}}</dt><dd class="error">{{.Run.Error}}</dd>{{end}}
+          {{if .Run.Error.Text}}<dt>{{t "run.error"}}</dt><dd class="error">{{runErr .Run.Error}}</dd>{{end}}
           {{if .Run.Commit}}<dt>{{t "run.commit"}}</dt><dd class="mono">{{.Run.Commit}}</dd>{{end}}
         </dl>
       </section>

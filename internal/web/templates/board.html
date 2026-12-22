@@ -86,7 +86,7 @@
         {{else if eq .State "disabled"}}{{t "board.disabled"}}
         {{else if eq .State "never"}}{{t "board.never"}}
         {{else if .Summary}}{{.Summary}}
-        {{else if .Last}}{{if .Last.Error}}{{.Last.Error}}{{else}}{{t (print "run." .Last.State)}}{{end}}{{end}}
+        {{else if .Last}}{{if .Last.Error.Text}}{{runErr .Last.Error}}{{else}}{{t (print "run." .Last.State)}}{{end}}{{end}}
       </p>
       {{if .State.Broken}}{{if not .Since.IsZero}}
       <p class="small mono">{{if eq .State "missed"}}{{t "board.due_since" "due" (when .Since)}}{{else}}{{t "board.since" "since" (when .Since) "count" .Streak}}{{end}}{{tzMark}}</p>

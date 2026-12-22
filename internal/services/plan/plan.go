@@ -28,6 +28,7 @@ import (
 
 	"jidoka/internal/cron"
 	"jidoka/internal/db"
+	"jidoka/internal/i18n"
 	"jidoka/internal/model"
 	"jidoka/internal/repos"
 )
@@ -39,9 +40,9 @@ const (
 	// abortedLookback is how many runs redoAborted reads to find the last slot's.
 	abortedLookback = 20
 
-	// Skip reasons, stored in Run.Error of a skipped run.
-	reasonRunning = "skip.running"
-	reasonQueue   = "skip.queue"
+	// Skip reasons, the key of a skipped run's Run.Error.
+	reasonRunning = i18n.RunErrRunning
+	reasonQueue   = i18n.RunErrQueue
 
 	// Audit actions (O11).
 	actionPause  = "pause"
@@ -490,7 +491,7 @@ func (p *Planner) skip(job *model.Job, trig model.Trigger, slot time.Time, attem
 		if err != nil {
 			return err
 		}
-		r.ID, r.Ended, r.Error = id, now, reason
+		r.ID, r.Ended, r.Error = id, now, i18n.RunError(reason, "")
 		return repos.FinishRun(tx, r)
 	})
 	if err != nil {

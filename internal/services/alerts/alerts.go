@@ -382,7 +382,7 @@ func (e *Engine) okRun(set model.Set, sub subject, run model.Run) error {
 		}
 
 		it := e.baseItem(set, sub, ev, endOf(run, now))
-		e.fillRun(&it, rule, run, now)
+		e.fillRun(set, &it, rule, run, now)
 		if e.muted(flags, ev, now) {
 			continue
 		}
@@ -490,7 +490,7 @@ func (e *Engine) fire(set model.Set, sub subject, it item, run *model.Run) error
 
 		ri := it
 		if run != nil {
-			e.fillRun(&ri, rule, *run, now)
+			e.fillRun(set, &ri, rule, *run, now)
 		}
 		if err := e.deliver(set, sub, rule, ri, now); err != nil {
 			return err
@@ -582,7 +582,7 @@ func (e *Engine) firstMessages(set model.Set, sub subject, d *Disturbance, run *
 
 		it := e.baseItem(set, sub, d.Event, endOf(*run, now))
 		it.Detail, it.Streak, it.Since = d.Detail, d.Streak, d.Since
-		e.fillRun(&it, rule, *run, now)
+		e.fillRun(set, &it, rule, *run, now)
 		if err := e.deliver(set, sub, rule, it, now); err != nil {
 			return err
 		}

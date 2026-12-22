@@ -270,7 +270,7 @@ func (s *Server) runJSON(r model.Run, now time.Time) apiRun {
 		ID: r.ID, Job: r.Job, Trigger: r.Trigger, State: r.State, Slot: apiTime(r.Slot),
 		Attempt: r.Attempt, Start: apiTime(r.Started), End: apiTime(r.Ended),
 		DurationMS: r.Duration(now).Milliseconds(), Exit: r.Exit, Summary: r.Summary,
-		Message: r.Message, Error: r.Error, Commit: r.Commit, Dry: r.Dry,
+		Message: r.Message, Error: r.Error.Text, Commit: r.Commit, Dry: r.Dry,
 		URL: strings.TrimRight(s.settings().BaseURL, "/") + "/runs/" + strconv.FormatInt(r.ID, 10),
 	}
 }

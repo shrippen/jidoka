@@ -413,7 +413,7 @@ func TestQueueTimeoutSkips(t *testing.T) {
 
 	var reasons []string
 	for _, r := range skipped(t, d, "x") {
-		reasons = append(reasons, r.Error)
+		reasons = append(reasons, r.Error.Key)
 	}
 	if len(e.p.Queue()) != 0 || !contains(reasons, reasonQueue) {
 		t.Fatalf("queue = %+v, reasons = %v", e.p.Queue(), reasons)

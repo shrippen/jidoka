@@ -179,6 +179,12 @@ state:
   never: neu
   invalid: ungültig
 
+run_error:
+  secret: "Geheimnis fehlt: {names}"
+  no_key: MASTER_KEY fehlt.
+  running: Der vorige Lauf lief noch.
+  queue: Zu lange auf einen freien Platz gewartet.
+
 run:
   ok: ok
   fail: Fehler

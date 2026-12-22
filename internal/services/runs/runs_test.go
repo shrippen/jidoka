@@ -15,6 +15,7 @@ import (
 	"jidoka/internal/crypto"
 	"jidoka/internal/db"
 	"jidoka/internal/drivers/proc"
+	"jidoka/internal/i18n"
 	"jidoka/internal/model"
 	"jidoka/internal/repos"
 	"jidoka/internal/services/secrets"
@@ -132,7 +133,7 @@ func TestMissingSecretDoesNotStart(t *testing.T) {
 	j.Secrets = []string{"NOPE_ONE", "NOPE_TWO"}
 
 	r := e.exec(j, model.TrigSchedule)
-	if r.State != model.RunFail || !strings.Contains(r.Error, "NOPE_ONE") || !strings.Contains(r.Error, "NOPE_TWO") {
+	if r.State != model.RunFail || r.Error != i18n.RunError(i18n.RunErrSecret, "NOPE_ONE, NOPE_TWO") {
 		t.Fatalf("run: %+v", r)
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
@@ -148,7 +149,7 @@ func TestMissingMasterKey(t *testing.T) {
 	crypto.Init(nil)
 
 	r := e.exec(j, model.TrigSchedule)
-	if r.State != model.RunFail || r.Error != "MASTER_KEY fehlt" {
+	if r.State != model.RunFail || r.Error != i18n.RunError(i18n.RunErrNoKey, "") {
 		t.Fatalf("run: %+v", r)
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {

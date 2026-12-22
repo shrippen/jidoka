@@ -218,7 +218,7 @@ func TestImportRefused(t *testing.T) {
 		"unknown key":  {"settings:\n  smtp_password: hunter2\n" + standard, "file", `Line 2: unknown key "smtp_password"`},
 		"wrong type":   {"settings:\n  keep_runs: hunter2\n" + standard, "file", "Line 2"},
 		"bad zone":     {"settings:\n  zone: Mars/Base\n" + standard, "zone", "Mars/Base"},
-		"negative":     {"settings:\n  profiles:\n    standard:\n      - on: [fail]\n        channels: [mail]\n        after: -3\n", "profiles.standard.rules[0].after", ""},
+		"negative":     {"settings:\n  profiles:\n    standard:\n      - on: [fail]\n        channels: [mail]\n        after: -3\n", "profiles.standard.0.after", "negative"},
 		"two parts":    {"settings:\n" + standard + "---\nsecret: hunter2\n", "file", "YAML"},
 		"no standard":  {"settings:\n  zone: UTC\n", "profiles.standard", "required"},
 		"profile name": {"settings:\n" + standard + "    \"a b\":\n      - on: [fail]\n        channels: [mail]\n", "profiles.a b.name", "letters"},

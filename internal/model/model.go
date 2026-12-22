@@ -279,7 +279,7 @@ type Run struct {
 // RunError is Jidoka's own reason for a run that failed or did not happen,
 // e.g. a missing secret; the zero value is none.
 type RunError struct {
-	Text string // English or as the system gave it; for logs, API and CLI
+	Text string // English or as the system gave it; for API and CLI
 	// Key is the catalog text for the UI and messages (i18n.RunErrorText);
 	// "" for an error of the system.
 	Key   string

@@ -26,12 +26,26 @@ function write() {
   history.replaceState(history.state, "", location.pathname + location.search + (hash ? "#" + hash : ""));
 }
 
+// A tag that no job carries any more has no button to take it back, and
+// would hide every tile, the failed ones too.
+function dropGone(board) {
+  var there = [].map.call(board.querySelectorAll("[data-tag]"), function (b) { return b.getAttribute("data-tag"); });
+  var kept = pick.tags.filter(function (tag) { return there.indexOf(tag) >= 0; });
+
+  if (kept.length !== pick.tags.length) {
+    pick.tags = kept;
+    write();
+  }
+}
+
 // The 15 s poll swaps the whole board, so this runs again after every swap.
 function showBoard() {
   var board = d.getElementById("board");
   if (!board) {
     return;
   }
+
+  dropGone(board);
 
   [].forEach.call(board.querySelectorAll("[data-filter]"), function (b) {
     b.setAttribute("aria-pressed", String(b.getAttribute("data-filter") === pick.kind));

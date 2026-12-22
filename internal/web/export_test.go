@@ -114,3 +114,21 @@ func TestExportNeedsLogin(t *testing.T) {
 		t.Errorf("%d", w.Code)
 	}
 }
+
+// A form that cannot be read whole is refused, not stored in part.
+func TestBrokenFormRefused(t *testing.T) {
+	b := newBackend(t, "")
+	s := b.signedIn()
+
+	r := httptest.NewRequest("POST", settingsPath, strings.NewReader(csrfField+"="+s.csrf+"&zone=UTC&smtp=%zz"))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for _, c := range s.cookies {
+		r.AddCookie(c)
+	}
+	w := httptest.NewRecorder()
+	b.srv.Handler().ServeHTTP(w, r)
+
+	if w.Code != http.StatusForbidden {
+		t.Errorf("%d", w.Code)
+	}
+}

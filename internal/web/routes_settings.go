@@ -208,8 +208,9 @@ func (s *Server) getExport(w http.ResponseWriter, r *http.Request, sess *session
 	}
 }
 
-// actImport replaces the settings by an uploaded export. The page never
-// repeats the file: someone may have put access data into it.
+// actImport replaces the settings by an uploaded export. The answer
+// names a refused value like the form does, but nothing of a file that
+// cannot be read or of an unknown key: it may be access data.
 func (s *Server) actImport(w http.ResponseWriter, r *http.Request, sess *session) {
 	if s.deps.Config == nil {
 		s.missing(w, r, sess)

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"strings"
 	"sync"
 	"time"
 )
@@ -32,7 +33,8 @@ func newNotices() *notices {
 func (n *notices) put(token string, err error, now time.Time) {
 	next := notice{until: now.Add(noticeLife)}
 	if err != nil {
-		next.Failed, next.Reason = true, err.Error()
+		// One line per channel; HTML would run them together.
+		next.Failed, next.Reason = true, strings.ReplaceAll(err.Error(), "\n", "; ")
 	}
 
 	n.mu.Lock()

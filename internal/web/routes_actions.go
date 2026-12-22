@@ -39,6 +39,8 @@ const (
 
 	hxRedirect = "HX-Redirect"
 	hxRequest  = "HX-Request"
+	// hxCurrentURL is the address of the page the request came from.
+	hxCurrentURL = "HX-Current-URL"
 
 	secretsPath  = "/secrets"
 	channelsPath = "/channels"

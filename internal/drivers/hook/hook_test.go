@@ -67,10 +67,30 @@ func TestTimeout(t *testing.T) {
 	defer cancel()
 
 	err := Get(ctx, url)
-	if !errors.Is(err, ErrTimeout) {
+	if !errors.Is(err, ErrFailed) {
 		t.Fatalf("err = %v", err)
 	}
 	wantNoSecret(t, err, url)
+}
+
+// A server that sends its status and keeps the answer open does not hold up
+// the caller, which is the main loop for the heartbeat.
+func TestOpenAnswer(t *testing.T) {
+	release := make(chan struct{})
+	url := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		<-release
+	})
+	t.Cleanup(func() { close(release) })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	start := time.Now()
+	if err := Get(ctx, url); err != nil || time.Since(start) > time.Second {
+		t.Fatalf("err = %v after %s", err, time.Since(start))
+	}
 }
 
 func TestFailuresHideURL(t *testing.T) {

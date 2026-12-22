@@ -226,6 +226,13 @@ type RunPage struct {
 
 // Run returns one run with its output (of a running one: so far), its neighbours and deliveries.
 func (s *Service) Run(id int64) (RunPage, error) {
+	// Before the state: a run that ends in between is read as ended, with
+	// its stored output.
+	var live string
+	if s.d.Runs != nil {
+		live, _ = s.d.Runs.Live(id)
+	}
+
 	var p RunPage
 	err := db.WithRead(s.d.DB, func(tx *sql.Tx) error {
 		var err error
@@ -245,10 +252,8 @@ func (s *Service) Run(id int64) (RunPage, error) {
 		return RunPage{}, err
 	}
 
-	if p.Run.State == model.RunRunning && s.d.Runs != nil {
-		if out, ok := s.d.Runs.Live(id); ok {
-			p.Run.Output = out
-		}
+	if p.Run.State == model.RunRunning {
+		p.Run.Output = live
 	}
 
 	p.Name = p.Run.Job

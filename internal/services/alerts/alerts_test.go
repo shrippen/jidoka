@@ -13,6 +13,7 @@ import (
 	"jidoka/internal/drivers/smtp"
 	"jidoka/internal/i18n"
 	"jidoka/internal/model"
+	"jidoka/internal/services/secrets"
 )
 
 // fakeStore is the in-memory Store.
@@ -194,7 +195,7 @@ func (h *harness) newEngine() *Engine {
 		Store: st,
 		Set:   func() model.Set { return h.set },
 		Secrets: func(names ...string) (map[string]string, error) {
-			return map[string]string{SecretAppriseKey: "key", SecretSMTPPassword: "pw"}, nil
+			return map[string]string{secrets.AppriseKey: "key", secrets.SMTPPassword: "pw"}, nil
 		},
 		Now: func() time.Time { return h.now },
 		Apprise: func(_ context.Context, _, key, tag string, m apprise.Msg) error {
@@ -1238,7 +1239,7 @@ func TestSubChannelTagAndEnglish(t *testing.T) {
 	h := newHarness(t)
 	h.eng = New(Config{
 		Store: h.store, Set: func() model.Set { return h.set }, Now: func() time.Time { return h.now },
-		Secrets: func(...string) (map[string]string, error) { return map[string]string{SecretAppriseKey: "k"}, nil },
+		Secrets: func(...string) (map[string]string, error) { return map[string]string{secrets.AppriseKey: "k"}, nil },
 		Apprise: func(_ context.Context, _, _, tag string, m apprise.Msg) error {
 			h.apprises = append(h.apprises, appriseCall{tag: tag, msg: m})
 			return nil
@@ -1265,7 +1266,7 @@ func TestMissingSecretFailsDelivery(t *testing.T) {
 	j := h.job("a", nil)
 	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
 	h.tick()
-	if len(h.store.deliv) != 1 || h.store.deliv[0].OK || !strings.Contains(h.store.deliv[0].Error, SecretAppriseKey) {
+	if len(h.store.deliv) != 1 || h.store.deliv[0].OK || !strings.Contains(h.store.deliv[0].Error, secrets.AppriseKey) {
 		t.Fatalf("deliveries = %+v", h.store.deliv)
 	}
 }
@@ -1451,17 +1452,5 @@ func TestInvalidFollowsLocale(t *testing.T) {
 		if body := h.apprises[0].msg.Body; !strings.Contains(body, tc.want) {
 			t.Errorf("locale %q: body %q lacks %q", tc.locale, body, tc.want)
 		}
-	}
-}
-
-// An item with a Note that reaches a digest (an older outbox row) keeps its
-// own word there.
-func TestDigestShowsNote(t *testing.T) {
-	h := newHarness(t)
-	it := item{Name: "Job a", Event: model.EvRecover, Note: noteFileFixed, At: h.now, Zone: "UTC"}
-
-	r := h.eng.renderDigest(texts["de"], "de", []item{it})
-	if !strings.Contains(r.Body, "Job a: Datei wieder gültig") {
-		t.Errorf("body %q", r.Body)
 	}
 }

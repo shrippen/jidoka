@@ -110,8 +110,6 @@ Each layer talks only to its neighbour directly below.
   (`AUDIT.md`, finding 5).
 - The owner's actions on the schedule (run now, dry run, pause, resume) live in
   the planner, not in `ops` (not in `AUDIT.md`).
-- Jidoka's own secrets are listed in three places; masking is built twice
-  (`AUDIT.md`, finding 6).
 - `services/beat` and `services/andon` send their requests themselves, not through a
   driver (`AUDIT.md`, finding 7).
 - The group of bad states is listed by hand in three places (`AUDIT.md`, finding 9).

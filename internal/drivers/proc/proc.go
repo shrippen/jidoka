@@ -20,6 +20,8 @@ import (
 	"os/exec"
 	"syscall"
 	"time"
+
+	"jidoka/internal/redact"
 )
 
 const (
@@ -77,7 +79,11 @@ type Spec struct {
 	Grace     time.Duration // SIGTERM to SIGKILL, default 10 s
 	MaxOutput int           // bytes kept (head + tail), default 256 KiB
 
-	// Live, if set, gets the raw output chunks as they arrive (unmasked).
+	// Mask hides secrets in the output, before it is cut: a cut through a
+	// secret would leave a piece no mask finds. Nil hides nothing.
+	Mask *redact.Masker
+
+	// Live, if set, gets the output as it arrives, masked.
 	// It is called from one goroutine; a slow writer slows the reader only.
 	Live io.Writer
 
@@ -171,7 +177,7 @@ func Run(ctx context.Context, s Spec) Result {
 	drained := make(chan struct{})
 	go func() {
 		defer close(drained)
-		copyOut(rd, buf, s.Live)
+		copyOut(rd, s.Mask.Writer(tee(buf, s.Live)))
 	}()
 
 	waited := make(chan error, 1)
@@ -258,17 +264,23 @@ func stop(pgid int, grace time.Duration, waited <-chan error) error {
 	return <-waited
 }
 
-// copyOut moves pipe data into buf (and live) until EOF or close.
-func copyOut(rd io.Reader, buf io.Writer, live io.Writer) {
+// tee writes to buf and, if set, to live.
+func tee(buf, live io.Writer) io.Writer {
+	if live == nil {
+		return buf
+	}
+	return io.MultiWriter(buf, live)
+}
+
+// copyOut moves pipe data into out until EOF or close, then closes out.
+func copyOut(rd io.Reader, out io.WriteCloser) {
+	defer out.Close()
 	chunk := make([]byte, readChunk)
 
 	for {
 		n, err := rd.Read(chunk)
 		if n > 0 {
-			buf.Write(chunk[:n])
-			if live != nil {
-				live.Write(chunk[:n])
-			}
+			out.Write(chunk[:n])
 		}
 		if err != nil {
 			return

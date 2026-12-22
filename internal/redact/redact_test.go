@@ -2,6 +2,7 @@ package redact
 
 import (
 	"encoding/base64"
+	"io"
 	"net/url"
 	"strings"
 	"testing"
@@ -64,6 +65,50 @@ func TestOverlap(t *testing.T) {
 	m = New([]string{"secretlonger", "secret"})
 	if got2 := m.String("secretlonger"); got2 != "***" {
 		t.Fatalf("got %q", got2)
+	}
+}
+
+// A secret split over any number of writes is found like in one piece, and
+// nothing that could be its beginning is let out early.
+func TestWriterAnySplit(t *testing.T) {
+	m := New([]string{"secret", "secretlonger", "sesame-open", secret})
+	text := "s se sec secret, secretlong secretlonger; sesame sesame-open" +
+		base64.StdEncoding.EncodeToString([]byte(secret)) + " " + secret + secret + " ssecret\n"
+	want := m.String(text)
+	if strings.Contains(want, "secret,") || strings.Contains(want, secret) {
+		t.Fatalf("not masked: %q", want)
+	}
+
+	for size := 1; size <= len(text); size++ {
+		var out strings.Builder
+		w := m.Writer(&out)
+		for i := 0; i < len(text); i += size {
+			if _, err := io.WriteString(w, text[i:min(i+size, len(text))]); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(want, out.String()) {
+				t.Fatalf("size %d: let out %q", size, out.String())
+			}
+		}
+		if err := w.Close(); err != nil || out.String() != want {
+			t.Fatalf("size %d: %q, %v; want %q", size, out.String(), err, want)
+		}
+	}
+}
+
+// A text can end inside a secret: the script was killed, or a cap cut it.
+func TestEndInsideSecret(t *testing.T) {
+	m := New([]string{"secret", "secretlonger"})
+	for in, want := range map[string]string{
+		"pw=sec":          "pw=***",
+		"pw=secretlong":   "pw=***",
+		"pw=secret":       "pw=***",
+		"these":           "these",
+		"pw=secretlonger": "pw=***",
+	} {
+		if got := m.String(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
 	}
 }
 

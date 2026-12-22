@@ -11,6 +11,7 @@ import (
 	"jidoka/internal/crypto"
 	"jidoka/internal/db"
 	"jidoka/internal/model"
+	"jidoka/internal/redact"
 	"jidoka/internal/repos"
 )
 
@@ -520,6 +521,23 @@ func TestPingBodyMasked(t *testing.T) {
 	full, err := repos.GetRun(e.d, runs[0].ID)
 	must(t, err)
 	if full.Output != "login *** failed" {
+		t.Fatalf("output = %q", full.Output)
+	}
+}
+
+// The web side cuts a body at its cap, maybe in the middle of a character
+// of a secret.
+func TestPingBodyCutInSecret(t *testing.T) {
+	useKey(t)
+	e := newEnv(t, watchJob("w"))
+	e.w.cfg.Mask = redact.New([]string{"geheim-ü-wort"}).String
+	token, _ := e.w.Token("w")
+
+	must(t, e.w.Ping(token, PingFail, "login geheim-\xc3", "x"))
+	runs, _ := repos.ListRuns(e.d, "w", 1, 0)
+	full, err := repos.GetRun(e.d, runs[0].ID)
+	must(t, err)
+	if full.Output != "login ***" {
 		t.Fatalf("output = %q", full.Output)
 	}
 }

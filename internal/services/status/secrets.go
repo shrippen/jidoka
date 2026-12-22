@@ -7,37 +7,9 @@ import (
 
 	"jidoka/internal/crypto"
 	"jidoka/internal/db"
-	"jidoka/internal/model"
 	"jidoka/internal/repos"
-	"jidoka/internal/services/alerts"
-	"jidoka/internal/services/andon"
-	"jidoka/internal/services/beat"
+	"jidoka/internal/services/secrets"
 )
-
-// Own tells which part of Jidoka itself uses a secret (Z5).
-type Own string
-
-const (
-	OwnNone      Own = ""
-	OwnApprise   Own = "apprise"
-	OwnMail      Own = "mail"
-	OwnHeartbeat Own = "heartbeat"
-	OwnAndon     Own = "andon"
-)
-
-// ownSecrets are the secrets Jidoka reads for itself, and when it needs
-// them. A needed one that is not set counts as missing; ANDON_HOOK_URL is
-// optional.
-var ownSecrets = []struct {
-	name   string
-	use    Own
-	needed func(model.Settings) bool
-}{
-	{alerts.SecretAppriseKey, OwnApprise, func(s model.Settings) bool { return s.Apprise != nil }},
-	{alerts.SecretSMTPPassword, OwnMail, func(s model.Settings) bool { return s.Mail != nil && s.Mail.User != "" }},
-	{beat.SecretURL, OwnHeartbeat, func(s model.Settings) bool { return s.Heartbeat > 0 }},
-	{andon.SecretHookURL, OwnAndon, func(model.Settings) bool { return false }},
-}
 
 // SecretRow is one secret on the secrets page (O11). It never has a value.
 type SecretRow struct {
@@ -49,7 +21,7 @@ type SecretRow struct {
 	// UsedBy are the ids of the jobs that name it, sorted.
 	UsedBy []string
 	// Own is the part of Jidoka that uses it, if any.
-	Own Own
+	Own secrets.Use
 	// Missing: named (by a job, or needed by Jidoka) but not set.
 	Missing bool
 	// Unused: set, but no job names it and Jidoka does not use it.
@@ -99,12 +71,12 @@ func (s *Service) Secrets() (SecretsPage, error) {
 		}
 	}
 
-	for _, o := range ownSecrets {
-		if r := rows[o.name]; r == nil && !o.needed(set.Settings) {
+	for _, o := range secrets.OwnSecrets() {
+		if r := rows[o.Name]; r == nil && !o.Needed(set.Settings) {
 			continue
 		}
-		row(o.name).Own = o.use
-		if r := rows[o.name]; !r.Set && o.needed(set.Settings) {
+		row(o.Name).Own = o.Use
+		if r := rows[o.Name]; !r.Set && o.Needed(set.Settings) {
 			r.Missing = true
 		}
 	}
@@ -114,7 +86,7 @@ func (s *Service) Secrets() (SecretsPage, error) {
 		if len(r.UsedBy) > 0 && !r.Set {
 			r.Missing = true
 		}
-		r.Unused = r.Set && len(r.UsedBy) == 0 && r.Own == OwnNone
+		r.Unused = r.Set && len(r.UsedBy) == 0 && r.Own == secrets.UseNone
 
 		p.Rows = append(p.Rows, *r)
 		if r.Missing {

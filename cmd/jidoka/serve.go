@@ -18,7 +18,6 @@ import (
 	"jidoka/internal/db"
 	"jidoka/internal/drivers/git"
 	"jidoka/internal/model"
-	"jidoka/internal/redact"
 	"jidoka/internal/services/alerts"
 	"jidoka/internal/services/andon"
 	"jidoka/internal/services/beat"
@@ -156,15 +155,16 @@ func build() (*app, error) {
 	a.runs = runs.New(d, a.secrets, runs.Config{
 		DataDir: dataDir, Shim: os.Getenv(envShim), UIDBase: uidBase, CacheLimit: cacheLimit,
 	})
-	a.watch = watch.New(watch.Config{DB: d, Mask: a.mask})
+	a.watch = watch.New(watch.Config{DB: d, Mask: a.secrets.Mask})
 	a.alerts = alerts.New(alerts.Config{
 		Store:   alerts.NewDBStore(d),
 		Set:     a.jobs.Current,
 		Secrets: a.secretMap,
+		Mask:    a.secrets.Mask,
 	})
 	a.plan = plan.New(plan.Config{DB: d, Exec: a.runs, OnFinal: a.final})
-	a.beat = beat.New(a.beatURL)
-	a.andon = andon.New(a.andonURL)
+	a.beat = beat.New(func() string { return a.secrets.Value(secrets.HeartbeatURL) })
+	a.andon = andon.New(func() string { return a.secrets.Value(secrets.AndonHookURL) })
 	a.ops = ops.New(ops.Deps{DB: d, Jobs: a.jobs, Runs: a.runs, Watch: a.watch})
 	a.status = status.New(status.Deps{
 		DB: d, Jobs: a.jobs, Plan: a.plan, Watch: a.watch, Alerts: a.alerts,
@@ -477,38 +477,10 @@ func (a *app) shutdown() {
 	logErr("stop planner", a.plan.Stop(ctx))
 }
 
-// mask hides every secret value in a ping body (J7); without the key
-// nothing can be read, so nothing is masked.
-func (a *app) mask(text string) string {
-	values, err := a.secrets.Values()
-	if err != nil {
-		return text
-	}
-	return redact.New(values).String(text)
-}
-
 // secretMap gives the alerts engine Jidoka's own secrets (Z5).
 func (a *app) secretMap(names ...string) (map[string]string, error) {
 	values, _, err := a.secrets.Resolve(names)
 	return values, err
-}
-
-// beatURL is the push URL, "" when the secret is missing.
-func (a *app) beatURL() string {
-	values, _, err := a.secrets.Resolve([]string{beat.SecretURL})
-	if err != nil {
-		return ""
-	}
-	return values[beat.SecretURL]
-}
-
-// andonURL is Andon's webhook URL, "" when the secret is missing (I6).
-func (a *app) andonURL() string {
-	values, _, err := a.secrets.Resolve([]string{andon.SecretHookURL})
-	if err != nil {
-		return ""
-	}
-	return values[andon.SecretHookURL]
 }
 
 func envOr(name, def string) string {

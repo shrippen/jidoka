@@ -32,7 +32,6 @@ import (
 	"jidoka/internal/drivers/proc"
 	"jidoka/internal/i18n"
 	"jidoka/internal/model"
-	"jidoka/internal/redact"
 	"jidoka/internal/repos"
 	"jidoka/internal/services/secrets"
 )
@@ -219,14 +218,11 @@ func (s *Service) Execute(ctx context.Context, job *model.Job, trig model.Trigge
 	return run
 }
 
-// execute fills run with the outcome. Whatever happens, the texts are
-// masked on the way out.
+// execute fills run with the outcome. Every text is masked before it is
+// cut, so no piece of a secret stays (J7).
 func (s *Service) execute(ctx context.Context, job *model.Job, run *model.Run) {
-	mask := s.masker()
+	mask := s.sec.Masker()
 	defer func() {
-		run.Output = mask.String(run.Output)
-		run.Summary = mask.String(run.Summary)
-		run.Message = mask.String(run.Message)
 		run.Error.Text = mask.String(run.Error.Text)
 		run.Ended = time.Now().UTC()
 	}()
@@ -263,12 +259,13 @@ func (s *Service) execute(ctx context.Context, job *model.Job, run *model.Run) {
 		UID:     uid,
 		GID:     uid,
 		Timeout: job.Timeout,
+		Mask:    mask,
 		Shim:    s.cfg.Shim,
 	})
 
 	run.Output = res.Output
-	run.Summary = firstLine(readCapped(summaryPath, summaryMax*utf8.UTFMax*2), summaryMax)
-	run.Message = capText(readCapped(notifyPath, notifyMax), notifyMax)
+	run.Summary = firstLine(mask.String(readCapped(summaryPath, summaryMax*utf8.UTFMax*2)), summaryMax)
+	run.Message = capText(mask.String(readCapped(notifyPath, notifyMax)), notifyMax)
 
 	switch res.Status {
 	case proc.Exited:
@@ -286,17 +283,6 @@ func (s *Service) execute(ctx context.Context, job *model.Job, run *model.Run) {
 		run.State = model.RunFail
 		run.Error = sysError(res.Err)
 	}
-}
-
-// masker masks every secret, not only the job's (J7). Without a master key
-// nothing is known to mask.
-func (s *Service) masker() *redact.Masker {
-	vals, err := s.sec.Values()
-	if err != nil && !errors.Is(err, crypto.ErrMissingKey) {
-		slog.Error("secrets for masking", "err", err)
-	}
-
-	return redact.New(vals)
 }
 
 // resolve returns the job's secrets, or the reason the run cannot start.

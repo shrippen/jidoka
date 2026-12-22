@@ -309,19 +309,19 @@ func TestSaveSecrets(t *testing.T) {
 	f := r.form()
 
 	f.Secrets = map[string]SecretEdit{
-		SecretSMTPPassword: {Value: "pw-one"},
-		SecretAppriseKey:   {Value: "key-one"},
+		secrets.SMTPPassword: {Value: "pw-one"},
+		secrets.AppriseKey:   {Value: "key-one"},
 	}
 	if errs := r.save(f); len(errs) != 0 {
 		t.Fatalf("errors: %+v", errs)
 	}
 
 	v, err := r.svc.Get()
-	if err != nil || !v.SecretSet[SecretSMTPPassword] || !v.SecretSet[SecretAppriseKey] || v.SecretSet[SecretHeartbeat] {
+	if err != nil || !v.SecretSet[secrets.SMTPPassword] || !v.SecretSet[secrets.AppriseKey] || v.SecretSet[secrets.HeartbeatURL] {
 		t.Fatalf("set: %+v %v", v.SecretSet, err)
 	}
-	got, _, err := r.sec.Resolve([]string{SecretSMTPPassword})
-	if err != nil || got[SecretSMTPPassword] != "pw-one" {
+	got, _, err := r.sec.Resolve([]string{secrets.SMTPPassword})
+	if err != nil || got[secrets.SMTPPassword] != "pw-one" {
 		t.Errorf("resolve: %v %v", got, err)
 	}
 	if strings.Contains(r.stored(), "pw-one") || strings.Contains(r.stored(), "key-one") {
@@ -329,16 +329,16 @@ func TestSaveSecrets(t *testing.T) {
 	}
 
 	// Empty keeps; a new value replaces; Clear removes.
-	f.Secrets = map[string]SecretEdit{SecretSMTPPassword: {}, SecretAppriseKey: {Value: "key-two"}}
+	f.Secrets = map[string]SecretEdit{secrets.SMTPPassword: {}, secrets.AppriseKey: {Value: "key-two"}}
 	r.save(f)
-	got, _, _ = r.sec.Resolve([]string{SecretSMTPPassword, SecretAppriseKey})
-	if got[SecretSMTPPassword] != "pw-one" || got[SecretAppriseKey] != "key-two" {
+	got, _, _ = r.sec.Resolve([]string{secrets.SMTPPassword, secrets.AppriseKey})
+	if got[secrets.SMTPPassword] != "pw-one" || got[secrets.AppriseKey] != "key-two" {
 		t.Errorf("keep/replace: %v", got)
 	}
 
-	f.Secrets = map[string]SecretEdit{SecretSMTPPassword: {Clear: true}, SecretHeartbeat: {Clear: true}}
+	f.Secrets = map[string]SecretEdit{secrets.SMTPPassword: {Clear: true}, secrets.HeartbeatURL: {Clear: true}}
 	r.save(f)
-	if names := r.secretNames(); !slices.Equal(names, []string{SecretAppriseKey}) {
+	if names := r.secretNames(); !slices.Equal(names, []string{secrets.AppriseKey}) {
 		t.Errorf("after clear: %v", names)
 	}
 }
@@ -350,7 +350,7 @@ func TestSaveSecretNeedsKey(t *testing.T) {
 
 	f := r.form()
 	f.Zone = "UTC"
-	f.Secrets = map[string]SecretEdit{SecretSMTPPassword: {Value: "x"}}
+	f.Secrets = map[string]SecretEdit{secrets.SMTPPassword: {Value: "x"}}
 	if _, err := r.svc.Save(f, "tester"); !errors.Is(err, crypto.ErrMissingKey) {
 		t.Fatalf("err %v", err)
 	}

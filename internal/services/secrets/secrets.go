@@ -10,17 +10,15 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"time"
 
 	"jidoka/internal/crypto"
 	"jidoka/internal/db"
+	"jidoka/internal/redact"
 	"jidoka/internal/repos"
 )
-
-// minRedact is the shortest value the redactor masks (J7): shorter ones
-// would mask ordinary text.
-const minRedact = 6
 
 // Audit actions (O11).
 const (
@@ -166,11 +164,38 @@ func (s *Service) Resolve(names []string) (map[string]string, []string, error) {
 	return values, missing, nil
 }
 
-// Values returns every value of minRedact characters or more, for the
-// redactor (J7). Without a master key there is nothing to mask: it returns
-// crypto.ErrMissingKey only when secrets exist.
+// Masker hides every secret that can be read, not only a job's (J7). One
+// that cannot be read is logged by name. Without a master key nothing is
+// known to mask; the start warned about that.
+func (s *Service) Masker() *redact.Masker {
+	vals, err := s.Values()
+	if err != nil && !errors.Is(err, crypto.ErrMissingKey) {
+		slog.Error("secrets for masking", "err", err)
+	}
+	return redact.New(vals)
+}
+
+// Mask is text with every known secret hidden.
+func (s *Service) Mask(text string) string {
+	return s.Masker().String(text)
+}
+
+// Value is the secret name, "" when it is not set or cannot be read.
+func (s *Service) Value(name string) string {
+	values, _, err := s.Resolve([]string{name})
+	if err != nil {
+		return ""
+	}
+	return values[name]
+}
+
+// Values returns every value of redact.MinLen characters or more. A value
+// that cannot be opened is left out and named in the error, the others
+// still come. Without a master key the error is crypto.ErrMissingKey, only
+// when secrets exist.
 func (s *Service) Values() ([]string, error) {
 	var out []string
+	var unread []error
 	err := db.WithRead(s.db, func(tx *sql.Tx) error {
 		all, err := repos.AllSecretsEnc(tx)
 		if err != nil {
@@ -179,15 +204,16 @@ func (s *Service) Values() ([]string, error) {
 		for _, e := range all {
 			v, err := crypto.Decrypt(e.Enc, crypto.PurposeSecret)
 			if err != nil {
-				return fmt.Errorf("secret %s: %w", e.Name, err)
+				unread = append(unread, fmt.Errorf("secret %s: %w", e.Name, err))
+				continue
 			}
-			if len(v) >= minRedact {
+			if len(v) >= redact.MinLen {
 				out = append(out, v)
 			}
 		}
 		return nil
 	})
-	return out, err
+	return out, errors.Join(append(unread, err)...)
 }
 
 // Rotate re-encrypts every sealed value, secrets and ping tokens, from the

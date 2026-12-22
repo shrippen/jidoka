@@ -21,6 +21,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -425,7 +426,7 @@ func (w *Watch) Ping(token string, kind PingKind, body, from string) error {
 		return ErrUnknown
 	}
 
-	run, err := w.store(job, commit, kind, clip(w.mask(body), bodyMax))
+	run, err := w.store(job, commit, kind, clip(strings.ToValidUTF8(w.mask(body), "�"), bodyMax))
 	if err != nil {
 		return err
 	}
@@ -439,7 +440,8 @@ func (w *Watch) Ping(token string, kind PingKind, body, from string) error {
 	return nil
 }
 
-// mask hides secrets before the cap, so a cut cannot leave half a secret.
+// mask hides secrets before the cap and before the text is made valid UTF-8,
+// so neither can leave a piece of a secret the mask does not know.
 func (w *Watch) mask(body string) string {
 	if w.cfg.Mask == nil {
 		return body

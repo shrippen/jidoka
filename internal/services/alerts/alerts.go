@@ -28,12 +28,6 @@ import (
 	"jidoka/internal/model"
 )
 
-// Secret names the engine asks for (Z5).
-const (
-	SecretAppriseKey   = "APPRISE_KEY"
-	SecretSMTPPassword = "SMTP_PASSWORD"
-)
-
 // Channel kinds, as written in rules. "apprise:handy" is kind apprise, tag key handy.
 const (
 	ChanApprise = "apprise"
@@ -99,6 +93,8 @@ type Config struct {
 	Set func() model.Set
 	// Secrets returns the named secrets; a missing one is absent or empty.
 	Secrets func(names ...string) (map[string]string, error)
+	// Mask hides secrets in the error of a send; nil leaves it as is.
+	Mask func(string) string
 	// Now defaults to time.Now.
 	Now func() time.Time
 	// Apprise and Mail default to the drivers.

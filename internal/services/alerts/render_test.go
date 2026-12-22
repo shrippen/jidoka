@@ -29,3 +29,15 @@ func TestRunErrorFollowsLocale(t *testing.T) {
 		}
 	}
 }
+
+// An item with a Note that reaches a digest (an older outbox row) keeps its
+// own word there.
+func TestDigestShowsNote(t *testing.T) {
+	h := newHarness(t)
+	it := item{Name: "Job a", Event: model.EvRecover, Note: noteFileFixed, At: h.now, Zone: "UTC"}
+
+	r := h.eng.renderDigest(texts["de"], "de", []item{it})
+	if !strings.Contains(r.Body, "Job a: Datei wieder gültig") {
+		t.Errorf("body %q", r.Body)
+	}
+}

@@ -12,9 +12,6 @@ import (
 	"time"
 )
 
-// SecretURL names the secret holding the push URL (Z5).
-const SecretURL = "HEARTBEAT_URL"
-
 const sendTimeout = 10 * time.Second
 
 // Sender sends the heartbeat when it is due.

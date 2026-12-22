@@ -19,9 +19,6 @@ import (
 	"jidoka/internal/model"
 )
 
-// SecretHookURL names the secret that holds Andon's webhook URL.
-const SecretHookURL = "ANDON_HOOK_URL"
-
 const (
 	callTimeout = 5 * time.Second
 	// maxInFlight bounds the calls in the air: a dead Andon must not pile

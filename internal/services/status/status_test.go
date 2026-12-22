@@ -533,7 +533,7 @@ func TestSecretsPage(t *testing.T) {
 	if r := rows["LEFTOVER"]; !r.Unused {
 		t.Errorf("LEFTOVER: %+v", r)
 	}
-	if r := rows["ANDON_HOOK_URL"]; r.Unused || r.Own != OwnAndon {
+	if r := rows["ANDON_HOOK_URL"]; r.Unused || r.Own != secrets.UseAndon {
 		t.Errorf("ANDON_HOOK_URL: %+v", r)
 	}
 

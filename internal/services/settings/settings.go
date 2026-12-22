@@ -22,22 +22,19 @@ import (
 	"jidoka/internal/db"
 	"jidoka/internal/model"
 	"jidoka/internal/repos"
-	"jidoka/internal/services/alerts"
-	"jidoka/internal/services/beat"
 	"jidoka/internal/services/jobs"
 	"jidoka/internal/services/secrets"
 )
 
-// Secret names the settings page writes.
-const (
-	SecretAppriseKey   = alerts.SecretAppriseKey
-	SecretSMTPPassword = alerts.SecretSMTPPassword
-	SecretHeartbeat    = beat.SecretURL
-)
-
 // Secrets lists the secrets of the page, in its order.
 func Secrets() []string {
-	return []string{SecretAppriseKey, SecretSMTPPassword, SecretHeartbeat}
+	var names []string
+	for _, o := range secrets.OwnSecrets() {
+		if o.OnSettings {
+			names = append(names, o.Name)
+		}
+	}
+	return names
 }
 
 // Audit entry of a saved change (O11): no values.

@@ -67,7 +67,7 @@ error:
   busy: Der Job läuft oder wartet schon.
   disabled: Der Job ist deaktiviert.
   not_running: Dieser Lauf läuft nicht mehr.
-  no_key: MASTER_KEY fehlt. Ohne ihn lässt sich nichts speichern.
+  no_key: MASTER_KEY fehlt. Ohne ihn lassen sich Geheimnisse weder speichern noch lesen.
   sealed: Ein gespeichertes Geheimnis lässt sich mit diesem MASTER_KEY nicht lesen.
   secret_name: Der Name muss mit einem Großbuchstaben beginnen und nur A-Z, 0-9 und _ enthalten.
   secret_empty: Der Wert fehlt.

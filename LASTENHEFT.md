@@ -195,7 +195,7 @@ channels = ["mail"]
 | O1 | M | **Tafel** (Startseite): Kacheln je Job und Wächter mit Zustand, Zusammenfassung, Verlauf, letztem und nächstem Lauf. Störungen oben und doppelt breit. Filter: Alle, Braucht dich, Jobs, Wächter, Tags. |
 | O2 | M | **Fahrplan**: gestern, heute, morgen als Zeitachse, eine Spur je Job; Läufe als Marken, Geplantes hohl, Überfälliges markiert; Achsen, Legende, Tooltips. |
 | O3 | M | **Job-Seite**: Einstellungen (nur lesen), wirksame Meldungsregeln, Dauer je Lauf als Diagramm mit Achsen und Legende, Liste der Läufe, Knöpfe nach J9, J24, M10, M11. |
-| O4 | M | **Lauf-Seite**: Zustand, Exit-Code, Dauer, Auslöser, Ausgabe, gesendete Meldungen. |
+| O4 | M | **Lauf-Seite**: Zustand, Exit-Code, Dauer, Auslöser, Ausgabe (auch während des Laufs, verdeckt), gesendete Meldungen. |
 | O5 | M | Gestaltung aus Kante, dunkel und hell, auch am Telefon. Texte deutsch und englisch über Kataloge wie in Andon. |
 | O6 | M | Uhrzeiten mit Zone, wo der Browser abweicht (`tzMark` wie in Andon). |
 | O7 | M | Die Oberfläche bearbeitet keine Jobs. Quelle bleibt das Repo. Nur Pause, Bestätigen, Stummschalten, Ping-Token, API-Token, Geheimnisse und die Einstellungen entstehen in der Oberfläche; sie liegen in `/data`. |

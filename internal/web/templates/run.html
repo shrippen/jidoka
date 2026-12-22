@@ -28,7 +28,7 @@
     <div class="detail-main">
       <section class="detail-block">
         <h2 class="h-label">{{t "run.output"}}</h2>
-        {{if .Run.Output}}<pre class="codeblock">{{.Run.Output}}</pre>{{else}}<p class="muted">{{t "run.no_output"}}</p>{{end}}
+        {{if .Run.Output}}<pre class="codeblock">{{.Run.Output}}</pre>{{else if eq .Run.State "running"}}<p class="muted">{{t "run.no_output_yet"}}</p>{{else}}<p class="muted">{{t "run.no_output"}}</p>{{end}}
         <p class="small muted">{{t "run.redacted"}}</p>
       </section>
     </div>

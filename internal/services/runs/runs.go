@@ -68,6 +68,13 @@ type Config struct {
 	CacheLimit int64
 }
 
+// activeRun is a run in progress: how to end it, and its masked output so
+// far. That stays in memory; only the end is stored.
+type activeRun struct {
+	cancel context.CancelFunc
+	out    *proc.Live
+}
+
 // Service runs jobs.
 type Service struct {
 	db  *sql.DB
@@ -75,7 +82,7 @@ type Service struct {
 	cfg Config
 
 	mu       sync.Mutex
-	active   map[int64]context.CancelFunc
+	active   map[int64]activeRun
 	busy     map[string]int           // job -> runs in progress
 	clearing map[string]chan struct{} // job -> cache deletion in progress
 	onStart  []func(*model.Job, model.Run)
@@ -84,7 +91,7 @@ type Service struct {
 
 // New returns a Service.
 func New(d *sql.DB, sec *secrets.Service, cfg Config) *Service {
-	return &Service{db: d, sec: sec, cfg: cfg, active: map[int64]context.CancelFunc{},
+	return &Service{db: d, sec: sec, cfg: cfg, active: map[int64]activeRun{},
 		busy: map[string]int{}, clearing: map[string]chan struct{}{}}
 }
 
@@ -139,22 +146,37 @@ func (s *Service) clearTmp() error {
 // Cancel aborts a running run (J9); false if it is not running here.
 func (s *Service) Cancel(runID int64) bool {
 	s.mu.Lock()
-	cancel, ok := s.active[runID]
+	a, ok := s.active[runID]
 	s.mu.Unlock()
 
 	if ok {
-		cancel()
+		a.cancel()
 	}
 
 	return ok
+}
+
+// Live is the masked output a running run has written so far; false if it
+// is not running here.
+func (s *Service) Live(runID int64) (string, bool) {
+	s.mu.Lock()
+	a, ok := s.active[runID]
+	s.mu.Unlock()
+
+	if !ok {
+		return "", false
+	}
+
+	// A read can end inside a character.
+	return strings.ToValidUTF8(a.out.String(), ""), true
 }
 
 // CancelAll aborts every running run, on container stop (J23).
 func (s *Service) CancelAll() {
 	s.mu.Lock()
 	all := make([]context.CancelFunc, 0, len(s.active))
-	for _, c := range s.active {
-		all = append(all, c)
+	for _, a := range s.active {
+		all = append(all, a.cancel)
 	}
 	s.mu.Unlock()
 
@@ -187,28 +209,25 @@ func (s *Service) Execute(ctx context.Context, job *model.Job, trig model.Trigge
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	out := proc.NewLive()
 	s.mu.Lock()
-	s.active[run.ID] = cancel
+	s.active[run.ID] = activeRun{cancel: cancel, out: out}
 	starts := append([]func(*model.Job, model.Run){}, s.onStart...)
 	s.mu.Unlock()
-
-	defer func() {
-		s.mu.Lock()
-		delete(s.active, run.ID)
-		s.mu.Unlock()
-	}()
 
 	for _, fn := range starts {
 		fn(job, run)
 	}
 
-	s.execute(ctx, job, &run)
+	s.execute(ctx, job, &run, out)
 
 	if err := db.WithTx(s.db, func(tx *sql.Tx) error { return repos.FinishRun(tx, run) }); err != nil {
 		slog.Error("run not finished", "job", job.ID, "run", run.ID, "err", err)
 	}
 
+	// Over before anyone hears of it: no hook can still cancel it.
 	s.mu.Lock()
+	delete(s.active, run.ID)
 	dones := append([]func(*model.Job, model.Run){}, s.onDone...)
 	s.mu.Unlock()
 	for _, fn := range dones {
@@ -219,8 +238,8 @@ func (s *Service) Execute(ctx context.Context, job *model.Job, trig model.Trigge
 }
 
 // execute fills run with the outcome. Every text is masked before it is
-// cut, so no piece of a secret stays (J7).
-func (s *Service) execute(ctx context.Context, job *model.Job, run *model.Run) {
+// cut, so no piece of a secret stays (J7). out gets the output as it comes.
+func (s *Service) execute(ctx context.Context, job *model.Job, run *model.Run, out *proc.Live) {
 	mask := s.sec.Masker()
 	defer func() {
 		run.Error.Text = mask.String(run.Error.Text)
@@ -260,6 +279,7 @@ func (s *Service) execute(ctx context.Context, job *model.Job, run *model.Run) {
 		GID:     uid,
 		Timeout: job.Timeout,
 		Mask:    mask,
+		Live:    out,
 		Shim:    s.cfg.Shim,
 	})
 

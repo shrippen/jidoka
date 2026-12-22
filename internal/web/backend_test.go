@@ -100,7 +100,7 @@ func newBackend(t *testing.T, proxies string) *backend {
 	b.watch.Apply(set)
 
 	b.srv = e.server(func(d *Deps) {
-		d.Status = status.New(status.Deps{DB: e.db, Jobs: b.jobs, Plan: b.plan, Watch: b.watch, Alerts: al, Secrets: b.secrets, Version: "test"})
+		d.Status = status.New(status.Deps{DB: e.db, Jobs: b.jobs, Plan: b.plan, Runs: rn, Watch: b.watch, Alerts: al, Secrets: b.secrets, Version: "test"})
 		d.Plan, d.Watch, d.Alerts, d.Secrets, d.Config = b.plan, b.watch, al, b.secrets, b.conf
 		d.Ops = ops.New(ops.Deps{DB: e.db, Jobs: b.jobs, Runs: rn, Watch: b.watch})
 		d.TrustedProxy = proxies

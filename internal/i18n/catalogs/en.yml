@@ -207,6 +207,7 @@ run:
   newer: newer
   output: Output
   no_output: No output.
+  no_output_yet: No output yet.
   redacted: Values of secrets appear as ***.
   facts: Details
   start: Start

@@ -460,7 +460,10 @@ Arbeitsverzeichnis ist der Ordner des Jobs. Schreiben darf der Job in
 
 - **Erfolg** heißt Exit-Code 0. Alles andere ist `fail`.
 - **Ausgabe** (stdout und stderr, zeitlich geordnet) wird je Lauf
-  gespeichert, bei mehr als 256 KiB bleiben Anfang und Ende.
+  gespeichert, bei mehr als 256 KiB bleiben Anfang und Ende. Während des
+  Laufs zeigen Lauf-Seite und API die Ausgabe bis dahin, ebenso verdeckt;
+  gespeichert wird sie erst am Ende. Viele Programme puffern, wenn sie
+  nicht in ein Terminal schreiben (Python: `PYTHONUNBUFFERED=1`).
 - Werte aller Geheimnisse ab 6 Zeichen (auch in Base64- und
   URL-Kodierung) ersetzt Jidoka in Ausgabe, Seite, API und Meldung durch
   `***`. Das ist Schadensbegrenzung, keine Sicherheitsgrenze.

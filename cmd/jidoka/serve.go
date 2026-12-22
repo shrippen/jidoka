@@ -167,7 +167,7 @@ func build() (*app, error) {
 	a.andon = andon.New(func() string { return a.secrets.Value(secrets.AndonHookURL) })
 	a.ops = ops.New(ops.Deps{DB: d, Jobs: a.jobs, Runs: a.runs, Watch: a.watch})
 	a.status = status.New(status.Deps{
-		DB: d, Jobs: a.jobs, Plan: a.plan, Watch: a.watch, Alerts: a.alerts,
+		DB: d, Jobs: a.jobs, Plan: a.plan, Runs: a.runs, Watch: a.watch, Alerts: a.alerts,
 		Secrets: a.secrets, Version: version,
 	})
 	a.wire()

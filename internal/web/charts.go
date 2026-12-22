@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -178,24 +179,25 @@ func nameLines(name []string, y px) (lines []planLine, stateY px) {
 	return lines, lines[len(lines)-1].Y + planNameDrop + planStateDrop
 }
 
-// wrap breaks text at spaces into lines of at most cols letters; a longer
-// word is cut. It returns at least one line.
+// namePart is a word up to its space or a piece of one up to its hyphen.
+var namePart = regexp.MustCompile(`[^ -]*[ -]|[^ -]+`)
+
+// wrap breaks text after spaces and hyphens into lines of at most cols
+// letters; a longer piece is cut. The lines joined are text again, so a
+// line may end in a space beyond cols. It returns at least one line.
 func wrap(text string, cols int) []string {
 	var lines []string
-	line := []rune{}
-	for _, word := range strings.Fields(text) {
-		w := []rune(word)
-		if len(line) > 0 && len(line)+1+len(w) <= cols {
-			line = append(append(line, ' '), w...)
-			continue
+	var line []rune
+	for _, part := range namePart.FindAllString(strings.Join(strings.Fields(text), " "), -1) {
+		p, width := []rune(part), len([]rune(strings.TrimSuffix(part, " ")))
+		if len(line) > 0 && len(line)+width > cols {
+			lines, line = append(lines, string(line)), nil
 		}
-		if len(line) > 0 {
-			lines = append(lines, string(line))
+
+		for ; width > cols; width -= cols {
+			lines, p = append(lines, string(p[:cols])), p[cols:]
 		}
-		for ; len(w) > cols; w = w[cols:] {
-			lines = append(lines, string(w[:cols]))
-		}
-		line = w
+		line = append(line, p...)
 	}
 
 	return append(lines, string(line))

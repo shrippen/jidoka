@@ -22,7 +22,7 @@ func TestPlanLongNames(t *testing.T) {
 	}
 
 	bottom := px(planTop)
-	for i, want := range [][]string{{"Backup"}, {"Immich albums from shoot", "folders"}, {"Backup"}} {
+	for i, want := range [][]string{{"Backup"}, {"Immich albums from shoot ", "folders"}, {"Backup"}} {
 		l := v.Lanes[i]
 		var got []string
 		for _, line := range l.Name {
@@ -50,9 +50,11 @@ func TestWrap(t *testing.T) {
 		{"", []string{""}},
 		{"12345678", []string{"12345678"}},
 		{"1234 678", []string{"1234 678"}},
-		{"1234 6789", []string{"1234", "6789"}},
+		{"1234 6789", []string{"1234 ", "6789"}},
 		{"äöüß äöü", []string{"äöüß äöü"}},
-		{"a 1234567890 b", []string{"a", "12345678", "90 b"}},
+		{"a 1234567890 b", []string{"a ", "12345678", "90 b"}},
+		{"re-building", []string{"re-", "building"}},
+		{"a - bcdefgh", []string{"a - ", "bcdefgh"}},
 	}
 	for _, c := range cases {
 		if got := wrap(c.text, 8); !slices.Equal(got, c.want) {

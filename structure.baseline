@@ -27,4 +27,3 @@ internal/web/backend_test.go	TestAPIShapes	ccn=37 length=87
 internal/web/backend_test.go	TestActions	ccn=18
 internal/web/backend_test.go	TestCancelRunningRun	ccn=16
 internal/web/backend_test.go	TestPing	ccn=16
-internal/web/static/jidoka.js	(anonymous)	length=128

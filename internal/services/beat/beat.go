@@ -7,9 +7,11 @@ package beat
 
 import (
 	"context"
+	"errors"
 	"log/slog"
-	"net/http"
 	"time"
+
+	"jidoka/internal/drivers/hook"
 )
 
 const sendTimeout = 10 * time.Second
@@ -17,14 +19,13 @@ const sendTimeout = 10 * time.Second
 // Sender sends the heartbeat when it is due.
 type Sender struct {
 	// URL returns the push URL; "" means not configured.
-	URL    func() string
-	client *http.Client
-	last   time.Time
+	URL  func() string
+	last time.Time
 }
 
 // New returns a sender reading its URL through url.
 func New(url func() string) *Sender {
-	return &Sender{URL: url, client: &http.Client{Timeout: sendTimeout}}
+	return &Sender{URL: url}
 }
 
 // Tick sends one beat when every has passed since the last one. A
@@ -41,21 +42,23 @@ func (s *Sender) Tick(ctx context.Context, now time.Time, every time.Duration) {
 	}
 	s.last = now
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
+	s.send(ctx, url)
+}
+
+// send calls the monitor and logs a failure. The URL carries the monitor's
+// token: never log it.
+func (s *Sender) send(ctx context.Context, url string) {
+	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	defer cancel()
+
+	err := hook.Get(ctx, url)
+	var refused hook.Refused
+	switch {
+	case errors.Is(err, hook.ErrBadURL):
 		slog.Warn("heartbeat: bad URL")
-		return
-	}
-
-	resp, err := s.client.Do(req)
-	if err != nil {
-		// The URL carries the monitor's token: never log it.
+	case errors.As(err, &refused):
+		slog.Warn("heartbeat refused", "status", refused.Status)
+	case err != nil:
 		slog.Warn("heartbeat failed")
-		return
-	}
-	resp.Body.Close()
-
-	if resp.StatusCode >= http.StatusBadRequest {
-		slog.Warn("heartbeat refused", "status", resp.StatusCode)
 	}
 }

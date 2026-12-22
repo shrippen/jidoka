@@ -8,15 +8,13 @@
 package andon
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"io"
+	"errors"
 	"log/slog"
-	"net/http"
 	"sync"
 	"time"
 
+	"jidoka/internal/drivers/hook"
 	"jidoka/internal/model"
 )
 
@@ -26,16 +24,14 @@ const (
 	// up goroutines.
 	maxInFlight = 8
 
-	source      = "jidoka"
-	contentType = "application/json"
+	source = "jidoka"
 )
 
 // Notifier posts to Andon.
 type Notifier struct {
 	// URL returns the hook URL; "" means not configured.
-	url    func() string
-	client *http.Client
-	slots  chan struct{}
+	url   func() string
+	slots chan struct{}
 
 	// states: last state of each job, to send changes only (I6).
 	mu     sync.Mutex
@@ -46,7 +42,6 @@ type Notifier struct {
 func New(url func() string) *Notifier {
 	return &Notifier{
 		url:    url,
-		client: &http.Client{Timeout: callTimeout},
 		slots:  make(chan struct{}, maxInFlight),
 		states: map[string]model.JobState{},
 	}
@@ -99,32 +94,19 @@ func (n *Notifier) changed(jobID string, state model.JobState) bool {
 	return !same
 }
 
+// post sends b and logs a failure. The URL is a secret: never log it.
 func (n *Notifier) post(url string, b body) {
-	raw, err := json.Marshal(b)
-	if err != nil {
-		return
-	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(raw))
-	if err != nil {
+	err := hook.PostJSON(ctx, url, b)
+	var refused hook.Refused
+	switch {
+	case errors.Is(err, hook.ErrBadURL):
 		slog.Warn("andon hook: bad URL")
-		return
-	}
-	req.Header.Set("Content-Type", contentType)
-
-	resp, err := n.client.Do(req)
-	if err != nil {
-		// The error text holds the URL, and the URL is a secret.
+	case errors.As(err, &refused):
+		slog.Warn("andon hook refused", "status", refused.Status)
+	case err != nil:
 		slog.Warn("andon hook failed")
-		return
-	}
-	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<10))
-
-	if resp.StatusCode >= http.StatusBadRequest {
-		slog.Warn("andon hook refused", "status", resp.StatusCode)
 	}
 }

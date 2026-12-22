@@ -25,7 +25,7 @@ All under `internal/` unless the path starts elsewhere.
 | `services/settings`, `secrets`, `access` | The global settings; secrets of jobs and of Jidoka itself; sign-in, sessions, tokens (`access/accesstest` is a stand-in sign-in service for tests). |
 | `services/beat`, `andon` | The heartbeat to a monitoring service; the state of each job for Andon. |
 | `repos/` | The SQL, one file per table. |
-| `drivers/` | The outside world, one package each: `proc` (processes), `git` (the jobs repository), `apprise`, `smtp`, `oidc`. |
+| `drivers/` | The outside world, one package each: `proc` (processes), `git` (the jobs repository), `apprise`, `smtp`, `oidc`, `hook` (calls to a secret webhook URL). |
 | `db/` | Opening the database, migrations, transactions, times as text. |
 | `model`, `cron`, `conf`, `redact`, `crypto`, `i18n` | Pure packages without I/O that every layer may use: the types; the schedule with time zone; job folder and settings to `model.Set`; masking secrets; encryption; texts. |
 | `demo/` | The demo world, only in a build without the tag `release`. |
@@ -100,5 +100,3 @@ Each layer talks only to its neighbour directly below.
 
 - The owner's actions on the schedule (run now, dry run, pause, resume) live in
   the planner, not in `ops` (not in `AUDIT.md`).
-- `services/beat` and `services/andon` send their requests themselves, not through a
-  driver (`AUDIT.md`, finding 7).

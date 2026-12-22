@@ -4,9 +4,9 @@
 //	                                  │
 //	                  state dir + TMPDIR + clean env (J16, J22)
 //	                                  │
-//	                     proc.Run (timeout, cancel)
+//	           proc.Run (timeout, cancel; masks, then cuts)
 //	                                  │
-//	      read summary/notify ─► mask ALL secrets ─► FinishRun ─► OnDone
+//	    read summary/notify, masked and cut ─► FinishRun ─► OnDone
 package runs
 
 import (

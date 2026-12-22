@@ -14,7 +14,7 @@ const (
 const paramNames = "names"
 
 // RunError is the run error of catalog key key; names lists the secrets it
-// is about. The text is English, for logs, API and CLI.
+// is about. The text is English, for API and CLI.
 func RunError(key, names string) model.RunError {
 	e := model.RunError{Key: key, Names: names}
 	e.Text = RunErrorText(e, LocaleEN)

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"jidoka/internal/crypto"
 	"jidoka/internal/services/ops"
@@ -263,8 +264,8 @@ func (s *Server) actCancel(w http.ResponseWriter, r *http.Request, sess *session
 	s.back(w, r, runsPath+raw)
 }
 
-// actTestChannel sends a test message. The result is a delivery, which the
-// channels page lists with its error, so a failed send still goes back.
+// actTestChannel sends a test message. A failed send still goes back; the
+// page there says how it went.
 func (s *Server) actTestChannel(w http.ResponseWriter, r *http.Request, sess *session) {
 	if s.deps.Alerts == nil {
 		s.missing(w, r, sess)
@@ -276,9 +277,11 @@ func (s *Server) actTestChannel(w http.ResponseWriter, r *http.Request, sess *se
 	}
 
 	channel := r.PathValue("channel")
-	if err := s.deps.Alerts.TestChannel(r.Context(), channel); err != nil {
+	err := s.deps.Alerts.TestChannel(r.Context(), channel)
+	if err != nil {
 		s.log.Warn("test message", "channel", channel, "err", err)
 	}
+	s.notices.put(sess.Token, err, time.Now())
 	s.back(w, r, channelsPath)
 }
 
@@ -299,9 +302,11 @@ func (s *Server) actTestRule(w http.ResponseWriter, r *http.Request, sess *sessi
 	}
 
 	id := r.PathValue("id")
-	if err := s.deps.Alerts.TestRule(r.Context(), id, idx); err != nil {
+	err = s.deps.Alerts.TestRule(r.Context(), id, idx)
+	if err != nil {
 		s.log.Warn("test message", "job", id, "rule", idx, "err", err)
 	}
+	s.notices.put(sess.Token, err, time.Now())
 	s.back(w, r, jobPageBase+url.PathEscape(id))
 }
 

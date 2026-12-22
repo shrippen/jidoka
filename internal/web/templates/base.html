@@ -22,6 +22,7 @@
 </head>
 <body>
   {{template "header" .}}
+  {{with .Notice}}{{template "notice" .}}{{end}}
   {{template "main" .}}
 </body>
 </html>
@@ -52,6 +53,14 @@
     {{end}}
   </div>
 </header>
+{{end}}
+
+{{/* How a test message went, shown once. */}}
+{{define "notice"}}
+<div class="notice-bar">
+  {{if .Failed}}<p class="callout callout-danger" role="alert"><strong>✕ {{t "notice.test_failed" "reason" .Reason}}</strong></p>
+  {{else}}<p class="callout callout-ok" role="status"><strong>✓ {{t "notice.test_sent"}}</strong></p>{{end}}
+</div>
 {{end}}
 
 {{/* A state in colour, sign and word (Kante .pill). */}}

@@ -10,6 +10,10 @@ nav:
   logout: Sign out
   crumbs: Breadcrumbs
 
+notice:
+  test_sent: Test message sent.
+  test_failed: "Test message failed: {reason}"
+
 action:
   copy: Copy
   delete: Delete

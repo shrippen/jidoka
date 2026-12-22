@@ -90,6 +90,7 @@ type view struct {
 	AndonURL string
 	Version  string
 	Data     any // the page's own data
+	Notice   *notice
 }
 
 // currentTabs marks the tab of path: "/" only itself, the others and
@@ -140,6 +141,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, sess *session, nam
 	}
 	if sess != nil {
 		v.Who, v.CSRF = &sess.Who, sess.csrf()
+		v.Notice = s.notices.take(sess.Token, time.Now())
 	}
 
 	// Rendered into memory first: a failing template is a clean 500, not

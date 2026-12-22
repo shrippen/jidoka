@@ -58,11 +58,12 @@ type Server struct {
 	mux     *http.ServeMux
 	log     *slog.Logger
 	proxies []netip.Prefix
+	notices *notices
 }
 
 // New wires the routes.
 func New(d Deps) *Server {
-	s := &Server{deps: d, mux: http.NewServeMux(), log: d.Log}
+	s := &Server{deps: d, mux: http.NewServeMux(), log: d.Log, notices: newNotices()}
 	if s.log == nil {
 		s.log = slog.Default()
 	}

@@ -54,6 +54,8 @@ fieldset.field { border: 0; padding: 0; }
 .page-head.head-line { justify-content: flex-start; }
 .form > .btn, main > section > .btn, .callout > .btn { align-self: flex-start; }
 h2 { font-size: var(--title-s); }
+.notice-bar { max-width: var(--max-w-wide); margin: 0 auto; padding: 1.5rem var(--gutter) 0; }
+.notice-bar .callout { margin: 0; overflow-wrap: anywhere; }
 main > section { display: flex; flex-direction: column; gap: .75rem; }
 .scroll-x { overflow-x: auto; }
 .plan-chart { min-width: 52rem; --chart-text: 11px; }

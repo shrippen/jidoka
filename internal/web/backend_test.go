@@ -83,7 +83,10 @@ func newBackend(t *testing.T, proxies string) *backend {
 	b.watch = watch.New(watch.Config{DB: e.db})
 	al := alerts.New(alerts.Config{
 		Store: alerts.NewDBStore(e.db), Set: b.jobs.Current,
-		Secrets: func(...string) (map[string]string, error) { return nil, nil },
+		Secrets: func(names ...string) (map[string]string, error) {
+			values, _, err := b.secrets.Resolve(names)
+			return values, err
+		},
 	})
 	b.plan = plan.New(plan.Config{DB: e.db, Exec: rn})
 

@@ -10,6 +10,10 @@ nav:
   logout: Abmelden
   crumbs: Brotkrumen
 
+notice:
+  test_sent: Testnachricht gesendet.
+  test_failed: "Testnachricht fehlgeschlagen: {reason}"
+
 action:
   copy: Kopieren
   delete: Löschen

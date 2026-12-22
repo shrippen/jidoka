@@ -12,6 +12,7 @@ Die Jobs liegen nicht in Jidoka, sondern als Ordner in einem Git-Repo
 bearbeitet keine Jobs.
 
 Anforderungen und Entscheidungen: [`LASTENHEFT.md`](LASTENHEFT.md).
+Projektseite (noch nicht veröffentlicht): [`docs/index.html`](docs/index.html).
 
 Inhalt:
 

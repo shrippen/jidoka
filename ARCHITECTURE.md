@@ -29,6 +29,7 @@ All under `internal/` unless the path starts elsewhere.
 | `db/` | Opening the database, migrations, transactions, times as text. |
 | `model`, `cron`, `conf`, `redact`, `crypto`, `i18n` | Pure packages without I/O that every layer may use: the types; the schedule with time zone; job folder and settings to `model.Set`; masking secrets; encryption; texts. |
 | `demo/` | The demo world, only in a build without the tag `release`. |
+| `docs/`, `demo/shots.json` (top level) | The project page; the screenshots it will show, taken from the demo. |
 | `deploy/`, `Dockerfile`, `entrypoint.sh`, `scripts/`, `testdata/`, `tools/` | The container and an example for running it; the release check and image test; the sync of the design system and the structure check (synced copy). |
 
 ## Layers

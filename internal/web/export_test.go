@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"jidoka/internal/crypto"
 	"jidoka/internal/repos"
 	"jidoka/internal/services/secrets"
 )
@@ -129,6 +130,21 @@ func TestBrokenFormRefused(t *testing.T) {
 	b.srv.Handler().ServeHTTP(w, r)
 
 	if w.Code != http.StatusForbidden {
+		t.Errorf("%d", w.Code)
+	}
+}
+
+// With another master key the export says so, instead of "internal error".
+func TestExportWrongKey(t *testing.T) {
+	b := newBackend(t, "")
+	s := b.signedIn()
+	if err := b.secrets.Set(secrets.AppriseKey, "hunter2-key", "test"); err != nil {
+		t.Fatal(err)
+	}
+	crypto.Init(crypto.Derive("another-key", []byte("test-salt-0123456789")))
+
+	w := s.get(exportPath)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "mit diesem MASTER_KEY nicht lesen") {
 		t.Errorf("%d", w.Code)
 	}
 }

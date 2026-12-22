@@ -68,6 +68,7 @@ error:
   disabled: The job is disabled.
   not_running: This run is not running anymore.
   no_key: MASTER_KEY is missing. Nothing can be stored without it.
+  sealed: A stored secret cannot be read with this MASTER_KEY.
   secret_name: The name must start with a capital letter and contain only A-Z, 0-9 and _.
   secret_empty: The value is missing.
   export_broken: The stored settings cannot be read. There is nothing to export.

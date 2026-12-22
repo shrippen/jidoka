@@ -36,6 +36,7 @@ const (
 
 	errKeyNotRunning = "error.not_running"
 	errKeyNoKey      = "error.no_key"
+	errKeySealed     = "error.sealed"
 	errKeySecretName = "error.secret_name"
 	errKeySecretVal  = "error.secret_empty"
 
@@ -98,6 +99,7 @@ func (s *Server) back(w http.ResponseWriter, r *http.Request, fallback string) {
 // actionFail answers the error of an action with a page.
 func (s *Server) actionFail(w http.ResponseWriter, r *http.Request, sess *session, err error) {
 	code, key := http.StatusInternalServerError, errKeyInternal
+	var sealed secrets.SealedError
 
 	switch {
 	case errors.Is(err, plan.ErrUnknownJob), errors.Is(err, ops.ErrUnknownJob),
@@ -119,6 +121,8 @@ func (s *Server) actionFail(w http.ResponseWriter, r *http.Request, sess *sessio
 		code, key = http.StatusBadRequest, errKeySecretVal
 	case errors.Is(err, crypto.ErrMissingKey):
 		code, key = http.StatusConflict, errKeyNoKey
+	case errors.As(err, &sealed):
+		code, key = http.StatusConflict, errKeySealed
 	case errors.Is(err, settings.ErrBroken):
 		code, key = http.StatusConflict, errKeyExportBroken
 	case errors.Is(err, settings.ErrHoldsSecret):

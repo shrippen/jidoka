@@ -107,7 +107,8 @@ func TestResolveWrongKey(t *testing.T) {
 	crypto.Init(crypto.Derive("another-master-key", nil))
 
 	_, _, err := s.Resolve([]string{"API_KEY"})
-	if err == nil || !strings.Contains(err.Error(), "API_KEY") || strings.Contains(err.Error(), "some-secret-value") {
+	// The channels page shows this text as it is.
+	if err == nil || !strings.Contains(err.Error(), "secret API_KEY cannot be read with this MASTER_KEY") || strings.Contains(err.Error(), "some-secret-value") {
 		t.Fatalf("err = %v", err)
 	}
 }

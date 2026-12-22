@@ -25,6 +25,7 @@ import (
 	"jidoka/internal/conf"
 	"jidoka/internal/drivers/apprise"
 	"jidoka/internal/drivers/smtp"
+	"jidoka/internal/i18n"
 	"jidoka/internal/model"
 )
 
@@ -52,7 +53,7 @@ const (
 	noteFileFixedState = "alert.file_fixed"
 
 	// DefaultLocale is used when the settings name no known language.
-	DefaultLocale = "de"
+	DefaultLocale = string(i18n.DefaultLocale)
 	globalName    = "Jidoka"
 )
 

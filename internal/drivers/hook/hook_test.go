@@ -58,6 +58,87 @@ func TestFollowsRedirect(t *testing.T) {
 	}
 }
 
+// The address a redirect leads to does not learn the secret URL. Go sends
+// it as Referer unless the way leads from https to http.
+func TestRedirectHidesURL(t *testing.T) {
+	calls := map[string]func(url string) error{
+		"get":  func(url string) error { return Get(context.Background(), url) },
+		"post": func(url string) error { return PostJSON(context.Background(), url, "x") },
+	}
+	for name, call := range calls {
+		for _, r := range redirects(t) {
+			t.Run(name+" "+r.name, func(t *testing.T) {
+				*r.seen = nil
+				if err := call(r.url); err != nil {
+					t.Fatal(err)
+				}
+				if *r.seen == nil {
+					t.Fatal("target not called")
+				}
+				if ref := r.seen.Get("Referer"); ref != "" {
+					t.Errorf("Referer = %q", ref)
+				}
+			})
+		}
+	}
+}
+
+// redirect is a secret URL whose server sends the caller elsewhere; seen
+// holds the headers that arrive there.
+type redirect struct {
+	name, url string
+	seen      *http.Header
+}
+
+// redirects leads to the same host, another host, twice on, and from https
+// to http. The default transport trusts the test certificate meanwhile.
+func redirects(t *testing.T) []redirect {
+	t.Helper()
+	seen := new(http.Header)
+	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		*seen = r.Header.Clone()
+	}))
+	t.Cleanup(target.Close)
+	other := strings.Replace(target.URL, "127.0.0.1", "localhost", 1)
+
+	to := func(url string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, url, http.StatusTemporaryRedirect)
+		}
+	}
+	same := http.NewServeMux()
+	same.HandleFunc("/push/", to("/moved"))
+	same.HandleFunc("/moved", func(_ http.ResponseWriter, r *http.Request) { *seen = r.Header.Clone() })
+
+	tls := httptest.NewTLSServer(to(other))
+	t.Cleanup(tls.Close)
+	old := http.DefaultTransport
+	http.DefaultTransport = tls.Client().Transport
+	t.Cleanup(func() { http.DefaultTransport = old })
+
+	return []redirect{
+		{"same host", serve(t, same.ServeHTTP), seen},
+		{"other host", serve(t, to(other)), seen},
+		{"two steps", serve(t, to(serve(t, to(other)))), seen},
+		{"https to http", tls.URL + secret, seen},
+	}
+}
+
+// A server that redirects forever is given up.
+func TestRedirectLoop(t *testing.T) {
+	hits := 0
+	url := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		http.Redirect(w, r, r.URL.String(), http.StatusFound)
+	})
+
+	err := Get(context.Background(), url)
+	if !errors.Is(err, ErrFailed) || hits != 10 {
+		t.Fatalf("err = %v after %d calls", err, hits)
+	}
+	wantNoSecret(t, err, url)
+}
+
 func TestTimeout(t *testing.T) {
 	release := make(chan struct{})
 	url := serve(t, func(http.ResponseWriter, *http.Request) { <-release })

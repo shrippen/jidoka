@@ -150,31 +150,31 @@ func (s *Server) missing(w http.ResponseWriter, r *http.Request, sess *session) 
 }
 
 func (s *Server) actRun(id, who string) error {
-	if s.deps.Plan == nil {
+	if s.deps.Ops == nil {
 		return plan.ErrStopped
 	}
-	return s.deps.Plan.RunNow(id, who)
+	return s.deps.Ops.RunNow(id, who)
 }
 
 func (s *Server) actDry(id, who string) error {
-	if s.deps.Plan == nil {
+	if s.deps.Ops == nil {
 		return plan.ErrStopped
 	}
-	return s.deps.Plan.DryRun(id, who)
+	return s.deps.Ops.DryRun(id, who)
 }
 
 func (s *Server) actPause(id, who string) error {
-	if s.deps.Plan == nil {
+	if s.deps.Ops == nil {
 		return plan.ErrStopped
 	}
-	return s.deps.Plan.Pause(id, who)
+	return s.deps.Ops.Pause(id, who)
 }
 
 func (s *Server) actResume(id, who string) error {
-	if s.deps.Plan == nil {
+	if s.deps.Ops == nil {
 		return plan.ErrStopped
 	}
-	return s.deps.Plan.Resume(id, who)
+	return s.deps.Ops.Resume(id, who)
 }
 
 func (s *Server) actAck(id, who string) error {

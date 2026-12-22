@@ -98,5 +98,4 @@ Each layer talks only to its neighbour directly below.
 
 ## Known deviations
 
-- The owner's actions on the schedule (run now, dry run, pause, resume) live in
-  the planner, not in `ops` (not in `AUDIT.md`).
+None.

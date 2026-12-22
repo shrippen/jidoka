@@ -1,11 +1,13 @@
 // Package ops holds the changes the owner makes on the pages that no other
-// service owns: acknowledge, mute, reload, cancel, renew a ping token (J9,
-// J20, M10, W3). Each one writes an audit entry with the actor (O11).
+// service owns: acknowledge, mute, reload, cancel, renew a ping token, run
+// now, dry run, pause, resume (J9, J20, J24, M10, W3). Each one writes an
+// audit entry with the actor (O11).
 //
 //	web action ──► ops ──► repos (flags, audit)  /  jobs.Reload  /  runs.Cancel  /  watch.Renew
+//	                  └──► plan (run, dry, pause, resume)
 //
-// Pause, resume and start live in plan, secrets in secrets; they audit
-// themselves.
+// The planner audits its own actions, under its lock; secrets live in
+// secrets and audit themselves.
 package ops
 
 import (
@@ -16,6 +18,7 @@ import (
 	"jidoka/internal/db"
 	"jidoka/internal/repos"
 	"jidoka/internal/services/jobs"
+	"jidoka/internal/services/plan"
 	"jidoka/internal/services/runs"
 	"jidoka/internal/services/watch"
 )
@@ -68,6 +71,7 @@ type Deps struct {
 	Jobs  *jobs.Service
 	Runs  *runs.Service
 	Watch *watch.Watch
+	Plan  *plan.Planner
 	// Now defaults to time.Now.
 	Now func() time.Time
 }
@@ -179,3 +183,15 @@ func (s *Service) Renew(id, actor string) error {
 	}
 	return repos.AddAudit(s.d.DB, actor, actionRenew, id, s.d.Now())
 }
+
+// RunNow starts the job by hand (J9). Errors are the planner's (plan.Err…).
+func (s *Service) RunNow(id, actor string) error { return s.d.Plan.RunNow(id, actor) }
+
+// DryRun starts the job as a dry run (J24).
+func (s *Service) DryRun(id, actor string) error { return s.d.Plan.DryRun(id, actor) }
+
+// Pause stops the job from firing (J9).
+func (s *Service) Pause(id, actor string) error { return s.d.Plan.Pause(id, actor) }
+
+// Resume lets a paused job fire again.
+func (s *Service) Resume(id, actor string) error { return s.d.Plan.Resume(id, actor) }

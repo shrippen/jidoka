@@ -371,13 +371,13 @@ func (s *Server) apiReload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) apiRunJob(w http.ResponseWriter, r *http.Request) {
-	if s.deps.Plan == nil {
+	if s.deps.Ops == nil {
 		s.apiFail(w, http.StatusServiceUnavailable, errKeyNoSvc)
 		return
 	}
 
 	id := r.PathValue("id")
-	err := s.deps.Plan.RunNow(id, apiActor)
+	err := s.deps.Ops.RunNow(id, apiActor)
 	switch {
 	case errors.Is(err, plan.ErrUnknownJob):
 		s.apiFail(w, http.StatusNotFound, errKeyNone)

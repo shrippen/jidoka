@@ -153,7 +153,7 @@ func build() (*app, error) {
 	a.plan = plan.New(plan.Config{DB: d, Exec: a.runs, OnFinal: a.final})
 	a.beat = beat.New(func() string { return a.secrets.Value(secrets.HeartbeatURL) })
 	a.andon = andon.New(func() string { return a.secrets.Value(secrets.AndonHookURL) })
-	a.ops = ops.New(ops.Deps{DB: d, Jobs: a.jobs, Runs: a.runs, Watch: a.watch})
+	a.ops = ops.New(ops.Deps{DB: d, Jobs: a.jobs, Runs: a.runs, Watch: a.watch, Plan: a.plan})
 	a.status = status.New(status.Deps{
 		DB: d, Jobs: a.jobs, Plan: a.plan, Runs: a.runs, Watch: a.watch, Alerts: a.alerts,
 		Secrets: a.secrets, Version: version,

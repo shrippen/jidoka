@@ -17,7 +17,6 @@ import (
 	"jidoka/internal/services/access"
 	"jidoka/internal/services/alerts"
 	"jidoka/internal/services/ops"
-	"jidoka/internal/services/plan"
 	"jidoka/internal/services/secrets"
 	"jidoka/internal/services/settings"
 	"jidoka/internal/services/status"
@@ -29,7 +28,6 @@ import (
 type Deps struct {
 	Access  *access.Service
 	Status  *status.Service
-	Plan    *plan.Planner
 	Ops     *ops.Service
 	Watch   *watch.Watch
 	Alerts  *alerts.Engine

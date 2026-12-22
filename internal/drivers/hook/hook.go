@@ -13,22 +13,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 )
 
-const (
-	contentType = "application/json"
-	// drainMax bounds how much of an answer is read so the connection can
-	// be reused.
-	drainMax = 1 << 10
-)
+const contentType = "application/json"
 
 // The kinds of failure besides a Refused answer.
 var (
-	ErrBadURL  = errors.New("hook: bad URL")
-	ErrTimeout = errors.New("hook: timed out")
-	ErrFailed  = errors.New("hook: request failed")
+	ErrBadURL = errors.New("hook: bad URL")
+	ErrFailed = errors.New("hook: request failed")
 )
 
 // Refused is an answer with status 400 or above.
@@ -66,17 +59,14 @@ func PostJSON(ctx context.Context, url string, v any) error {
 	return send(req)
 }
 
-// send does req, following redirects, and judges the answer.
+// send does req, following redirects, and judges the status. It does not
+// read the answer: a server that keeps it open would hold up the caller.
 func send(req *http.Request) error {
 	resp, err := http.DefaultClient.Do(req)
-	if errors.Is(err, context.DeadlineExceeded) {
-		return ErrTimeout
-	}
 	if err != nil {
 		return ErrFailed
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, drainMax))
 
 	if resp.StatusCode >= http.StatusBadRequest {
 		return Refused{Status: resp.StatusCode}

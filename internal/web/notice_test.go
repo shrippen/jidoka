@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -89,5 +90,15 @@ func TestNoticeExpires(t *testing.T) {
 	}
 	if n.take("new", now.Add(3*noticeLife)) != nil {
 		t.Error("an expired notice was shown")
+	}
+}
+
+// Errors of two channels stay apart on the page.
+func TestNoticeSeparatesErrors(t *testing.T) {
+	n, now := newNotices(), time.Now()
+	n.put("s", errors.Join(errors.New("apprise: down"), errors.New("mail: down")), now)
+
+	if got := n.take("s", now).Reason; got != "apprise: down; mail: down" {
+		t.Errorf("reason %q", got)
 	}
 }

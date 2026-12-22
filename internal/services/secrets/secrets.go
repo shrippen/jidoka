@@ -131,7 +131,9 @@ type SealedError struct {
 	err  error
 }
 
-func (e SealedError) Error() string { return "secret " + e.Name + ": " + e.err.Error() }
+func (e SealedError) Error() string {
+	return "secret " + e.Name + " cannot be read with this MASTER_KEY: " + e.err.Error()
+}
 
 func (e SealedError) Unwrap() error { return e.err }
 
@@ -215,7 +217,7 @@ func (s *Service) Values() ([]string, error) {
 		for _, e := range all {
 			v, err := crypto.Decrypt(e.Enc, crypto.PurposeSecret)
 			if err != nil {
-				unread = append(unread, fmt.Errorf("secret %s: %w", e.Name, err))
+				unread = append(unread, SealedError{Name: e.Name, err: err})
 				continue
 			}
 			if len(v) >= redact.MinLen {

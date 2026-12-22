@@ -56,10 +56,14 @@ const (
 	JobInvalid  JobState = "invalid"
 )
 
-// Broken reports whether the state needs the owner.
-func (s JobState) Broken() bool {
-	return s == JobFail || s == JobTimeout || s == JobMissed || s == JobInvalid
+// Bad reports whether the state is a fault: the job or its file failed.
+// A missed job is not bad, it only did not report.
+func (s JobState) Bad() bool {
+	return s == JobFail || s == JobTimeout || s == JobInvalid
 }
+
+// Broken reports whether the state needs the owner: bad or missed.
+func (s JobState) Broken() bool { return s.Bad() || s == JobMissed }
 
 // Trigger says why a run started; it reaches the script as JIDOKA_TRIGGER.
 type Trigger string
@@ -255,6 +259,39 @@ type Set struct {
 	Invalid  []LoadError
 	Commit   string // from /jobs/.git/HEAD
 	LoadedAt time.Time
+}
+
+// FolderUnreadable reports that the jobs folder itself failed (an error
+// without a job): the set then tells nothing about which jobs exist.
+func (s Set) FolderUnreadable() bool {
+	return slices.ContainsFunc(s.Invalid, func(e LoadError) bool { return e.Job == "" })
+}
+
+// Knows reports whether id is a job that is loaded or has a load error.
+func (s Set) Knows(id string) bool {
+	if id == "" {
+		return false
+	}
+	if s.Jobs[id] != nil {
+		return true
+	}
+
+	return slices.ContainsFunc(s.Invalid, func(e LoadError) bool { return e.Job == id })
+}
+
+// KnownIDs lists every id Knows, each once, in no order; never nil.
+func (s Set) KnownIDs() []string {
+	ids := make([]string, 0, len(s.Jobs)+len(s.Invalid))
+	for id := range s.Jobs {
+		ids = append(ids, id)
+	}
+	for _, e := range s.Invalid {
+		if e.Job != "" && !slices.Contains(ids, e.Job) {
+			ids = append(ids, e.Job)
+		}
+	}
+
+	return ids
 }
 
 // Run is one execution of a job, or one ping of a watch.

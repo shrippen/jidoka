@@ -180,11 +180,13 @@ func dayIndex(t time.Time) int {
 
 // jobKey is Kante's data-state of a job's state.
 func jobKey(s model.JobState) string {
+	if s.Bad() {
+		return keyBad
+	}
+
 	switch s {
 	case model.JobOK:
 		return keyOK
-	case model.JobFail, model.JobTimeout, model.JobInvalid:
-		return keyBad
 	case model.JobMissed:
 		return keyWarn
 	case model.JobRunning:

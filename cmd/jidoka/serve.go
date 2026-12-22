@@ -270,7 +270,7 @@ func (a *app) wire() {
 			logErr("alert start", a.alerts.Started(job, run))
 			return
 		}
-		logErr("alert ping", a.alerts.RunDone(job, run, "", alerts.AttemptFinal))
+		logErr("alert ping", a.alerts.RunDone(job, run))
 		a.changed(job.ID, jobState(run.State))
 	})
 
@@ -279,7 +279,7 @@ func (a *app) wire() {
 
 // final reports the end of a slot (after the last retry, J13).
 func (a *app) final(job *model.Job, run model.Run) {
-	logErr("alert run", a.alerts.RunDone(job, run, "", alerts.AttemptFinal))
+	logErr("alert run", a.alerts.RunDone(job, run))
 	a.changed(job.ID, jobState(run.State))
 }
 
@@ -357,7 +357,7 @@ func fixed(set model.Set) []string {
 	for id := range set.Jobs {
 		ids = append(ids, id)
 	}
-	if !folderUnreadable(set) {
+	if !set.FolderUnreadable() {
 		ids = append(ids, alerts.KeyGlobal)
 	}
 	if set.RepoErr == nil {
@@ -366,36 +366,15 @@ func fixed(set model.Set) []string {
 	return ids
 }
 
-// known lists the job ids the engine may keep trouble for: loaded jobs and
-// jobs with a load error. Trouble of any other id belongs to a removed job;
-// nil when the folder could not be read.
+// known lists the job ids the engine may keep trouble for; trouble of any
+// other id belongs to a removed job. nil when the folder could not be read:
+// an unreadable folder tells nothing about which jobs exist.
 func known(set model.Set) []string {
-	// An unreadable folder tells nothing about which jobs exist.
-	if folderUnreadable(set) {
+	if set.FolderUnreadable() {
 		return nil
 	}
 
-	ids := make([]string, 0, len(set.Jobs))
-	for id := range set.Jobs {
-		ids = append(ids, id)
-	}
-	for _, le := range set.Invalid {
-		if le.Job != "" {
-			ids = append(ids, le.Job)
-		}
-	}
-	return ids
-}
-
-// folderUnreadable: the jobs folder itself failed (an error without a job),
-// which the engine files under KeyGlobal too.
-func folderUnreadable(set model.Set) bool {
-	for _, le := range set.Invalid {
-		if le.Job == "" {
-			return true
-		}
-	}
-	return false
+	return set.KnownIDs()
 }
 
 // reportInvalid raises "invalid" for every file that did not load; the

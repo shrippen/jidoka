@@ -256,15 +256,7 @@ func invalidJobs(set model.Set) map[string]model.LoadError {
 // tiles builds every tile, sorted.
 func (s *Service) tiles(set model.Set, now time.Time, dt detail) ([]Tile, error) {
 	invalid := invalidJobs(set)
-	ids := make([]string, 0, len(set.Jobs)+len(invalid))
-	for id := range set.Jobs {
-		ids = append(ids, id)
-	}
-	for id := range invalid {
-		if set.Jobs[id] == nil {
-			ids = append(ids, id)
-		}
-	}
+	ids := set.KnownIDs()
 
 	d, err := s.read(ids, dt)
 	if err != nil {
@@ -458,9 +450,11 @@ func (t *Tile) fillWhen(s *Service, d *data, recent []model.Run, missed time.Tim
 
 // rank orders the board: lower comes first.
 func rank(st model.JobState) int {
-	switch st {
-	case model.JobFail, model.JobTimeout, model.JobInvalid:
+	if st.Bad() {
 		return 0
+	}
+
+	switch st {
 	case model.JobMissed:
 		return 1
 	case model.JobRunning:

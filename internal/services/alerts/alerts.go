@@ -57,16 +57,6 @@ const (
 	globalName    = "Jidoka"
 )
 
-// Attempt tells whether a run ended its slot (J13).
-type Attempt int
-
-const (
-	// AttemptFinal: last try of the slot, or a run that needs no retry.
-	AttemptFinal Attempt = iota
-	// AttemptRetry: failed, another try follows; nothing is reported.
-	AttemptRetry
-)
-
 // Reload says what a reload changed (job ids).
 type Reload struct {
 	Added, Changed, Removed []string
@@ -178,17 +168,16 @@ func (e *Engine) Started(job *model.Job, run model.Run) error {
 
 // RunDone derives events from a finished run (M2):
 //
-//	fail/timeout  final attempt only; opens or continues the disturbance
+//	fail/timeout  opens or continues the disturbance
 //	recover       first ok after a disturbance that was announced
 //	change        run.Message set
 //	success       every ok
 //	slow          ok, but longer than job.Slow
 //
 // A rule gets at most one message per run, in the order recover, change,
-// success, slow. prev is not used: the store knows the disturbance.
-// Dry, aborted and skipped runs are silent (J23).
-func (e *Engine) RunDone(job *model.Job, run model.Run, prev model.JobState, att Attempt) error {
-	_ = prev
+// success, slow. Callers report a slot's final result only (J13). Dry,
+// aborted and skipped runs are silent (J23).
+func (e *Engine) RunDone(job *model.Job, run model.Run) error {
 	if run.Dry {
 		return nil
 	}
@@ -201,9 +190,6 @@ func (e *Engine) RunDone(job *model.Job, run model.Run, prev model.JobState, att
 
 	switch {
 	case run.State.Broken():
-		if att == AttemptRetry {
-			return nil
-		}
 		ev := model.EvFail
 		if run.State == model.RunTimeout {
 			ev = model.EvTimeout

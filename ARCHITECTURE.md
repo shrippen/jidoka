@@ -98,9 +98,6 @@ Each layer talks only to its neighbour directly below.
 
 ## Known deviations
 
-- The function for a finished run takes two arguments that change nothing
-  (`AUDIT.md`, finding 3).
-- "Which jobs are known" is answered in four places (`AUDIT.md`, finding 4).
 - `serve` decides which open incidents close after a reload, maps a run's end to
   the state for Andon and repeats fetching the jobs repository
   (`AUDIT.md`, finding 5).
@@ -108,4 +105,3 @@ Each layer talks only to its neighbour directly below.
   the planner, not in `ops` (not in `AUDIT.md`).
 - `services/beat` and `services/andon` send their requests themselves, not through a
   driver (`AUDIT.md`, finding 7).
-- The group of bad states is listed by hand in three places (`AUDIT.md`, finding 9).

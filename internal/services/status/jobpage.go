@@ -88,9 +88,8 @@ func (s *Service) Job(id string, pg Page) (JobPage, error) {
 	}
 
 	p := JobPage{}
-	_, bad := invalid[id]
 	switch {
-	case set.Jobs[id] != nil || bad:
+	case set.Knows(id):
 		p.Tile = s.tileOf(set, invalid, id, &d, now)
 	case len(d.recent[id]) > 0:
 		p.Removed = true

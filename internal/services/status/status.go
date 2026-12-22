@@ -155,14 +155,9 @@ func (s *Service) Removed() ([]Removed, error) {
 	}
 
 	set := s.d.Jobs.Current()
-	invalid := map[string]bool{}
-	for _, e := range set.Invalid {
-		invalid[e.Job] = true
-	}
-
 	out := []Removed{}
 	for _, j := range all {
-		if set.Jobs[j.Job] != nil || invalid[j.Job] {
+		if set.Knows(j.Job) {
 			continue
 		}
 		out = append(out, Removed{ID: j.Job, Runs: j.Count, Last: j.Last})

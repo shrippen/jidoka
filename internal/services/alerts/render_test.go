@@ -18,7 +18,7 @@ func TestRunErrorFollowsLocale(t *testing.T) {
 	} {
 		h := newHarness(t)
 		h.set.Settings.Locale = locale
-		h.done(h.job("a", nil), model.RunFail, h.now.Add(-time.Minute), AttemptFinal, func(r *model.Run) {
+		h.done(h.job("a", nil), model.RunFail, h.now.Add(-time.Minute), func(r *model.Run) {
 			r.Error = i18n.RunError(i18n.RunErrSecret, "TOKEN")
 		})
 		h.tick()

@@ -84,8 +84,15 @@ type boardPage struct {
 
 func countsOf(c status.Counts) boardCounts {
 	by := c.ByState
+	bad := 0
+	for state, n := range by {
+		if state.Bad() {
+			bad += n
+		}
+	}
+
 	return boardCounts{
-		Bad:     by[model.JobFail] + by[model.JobTimeout] + by[model.JobInvalid],
+		Bad:     bad,
 		Missed:  by[model.JobMissed],
 		Running: by[model.JobRunning],
 		OK:      by[model.JobOK],

@@ -85,26 +85,11 @@ func New(d Deps) *Service {
 	return &Service{d: d}
 }
 
-// known: flags may hang on a loaded job or on one that failed to load
-// (an invalid job is acknowledged like any other disturbance).
-func (s *Service) known(id string) bool {
-	set := s.d.Jobs.Current()
-	if _, ok := set.Jobs[id]; ok {
-		return true
-	}
-
-	for _, e := range set.Invalid {
-		if e.Job == id {
-			return true
-		}
-	}
-	return false
-}
-
 // Ack acknowledges the disturbance of job: no reminders until it
-// recovers (M10).
+// recovers (M10). Like mute it takes invalid jobs too: they are disturbed
+// like any other.
 func (s *Service) Ack(id, actor string) error {
-	if !s.known(id) {
+	if !s.d.Jobs.Current().Knows(id) {
 		return ErrUnknownJob
 	}
 
@@ -119,7 +104,7 @@ func (s *Service) Ack(id, actor string) error {
 
 // Mute silences the messages of job for span (M10).
 func (s *Service) Mute(id string, span MuteSpan, actor string) error {
-	if !s.known(id) {
+	if !s.d.Jobs.Current().Knows(id) {
 		return ErrUnknownJob
 	}
 
@@ -147,7 +132,7 @@ func (s *Service) Mute(id string, span MuteSpan, actor string) error {
 
 // Unmute ends a mute.
 func (s *Service) Unmute(id, actor string) error {
-	if !s.known(id) {
+	if !s.d.Jobs.Current().Knows(id) {
 		return ErrUnknownJob
 	}
 

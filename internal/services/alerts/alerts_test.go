@@ -240,7 +240,7 @@ func (h *harness) at(hour, min int) {
 	h.now = time.Date(h.now.Year(), h.now.Month(), h.now.Day(), hour, min, 0, 0, berlin)
 }
 
-func (h *harness) done(j *model.Job, st model.RunState, slot time.Time, att Attempt, mod func(*model.Run)) {
+func (h *harness) done(j *model.Job, st model.RunState, slot time.Time, mod func(*model.Run)) {
 	h.t.Helper()
 	r := model.Run{
 		ID: int64(h.now.Unix()), Job: j.ID, State: st, Slot: slot, Attempt: 1,
@@ -249,7 +249,7 @@ func (h *harness) done(j *model.Job, st model.RunState, slot time.Time, att Atte
 	if mod != nil {
 		mod(&r)
 	}
-	if err := h.eng.RunDone(j, r, model.JobNever, att); err != nil {
+	if err := h.eng.RunDone(j, r); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -267,7 +267,7 @@ func TestFailSendsOnceThenSilent(t *testing.T) {
 	h := newHarness(t)
 	j := h.job("a", nil)
 
-	h.done(j, model.RunFail, day(1), AttemptFinal, func(r *model.Run) {
+	h.done(j, model.RunFail, day(1), func(r *model.Run) {
 		r.Output, r.Summary = "boom", "kaputt"
 	})
 	h.tick()
@@ -285,7 +285,7 @@ func TestFailSendsOnceThenSilent(t *testing.T) {
 
 	// Same disturbance again: no second message (M5).
 	h.advance(time.Hour)
-	h.done(j, model.RunFail, day(2), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(2), nil)
 	h.advance(time.Second)
 	h.wantApprise(1)
 }
@@ -296,13 +296,13 @@ func TestRestartDoesNotResend(t *testing.T) {
 		j.Rules = []model.Rule{{On: []model.Event{model.EvFail}, Channels: []string{"apprise"}, Remind: 24 * time.Hour, Tail: -1}}
 	})
 
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
 	h.tick()
 	h.wantApprise(1)
 
 	// New engine, same store: the failure repeats, nothing goes out.
 	h.eng = h.newEngine()
-	h.done(j, model.RunFail, day(2), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(2), nil)
 	h.advance(time.Second)
 	h.advance(23 * time.Hour)
 	h.wantApprise(1)
@@ -319,20 +319,18 @@ func TestAfterCountsSlotsNotAttempts(t *testing.T) {
 		j.Rules = []model.Rule{{On: []model.Event{model.EvFail}, Channels: []string{"apprise"}, After: 2, Tail: -1}}
 	})
 
-	// Day 1: three attempts, the first two are retries.
-	h.done(j, model.RunFail, day(1), AttemptRetry, func(r *model.Run) { r.Attempt = 1 })
-	h.done(j, model.RunFail, day(1), AttemptRetry, func(r *model.Run) { r.Attempt = 2 })
-	h.done(j, model.RunFail, day(1), AttemptFinal, func(r *model.Run) { r.Attempt = 3 })
+	// Day 1: the final result of the third attempt.
+	h.done(j, model.RunFail, day(1), func(r *model.Run) { r.Attempt = 3 })
 	h.tick()
 	h.wantApprise(0)
 
 	// Same final result reported twice counts once.
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
 	h.tick()
 	h.wantApprise(0)
 
 	// Day 2: the second slot with disturbance.
-	h.done(j, model.RunFail, day(2), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(2), nil)
 	h.tick()
 	h.wantApprise(1)
 	if !strings.Contains(h.apprises[0].msg.Body, "2") {
@@ -349,15 +347,15 @@ func TestRecoverOnlyAfterAnnouncedDisturbance(t *testing.T) {
 		}
 	})
 
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
-	h.done(j, model.RunOK, day(2), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
+	h.done(j, model.RunOK, day(2), nil)
 	h.tick()
 	h.wantApprise(0)
 
 	// Announced: recover follows.
-	h.done(j, model.RunFail, day(3), AttemptFinal, nil)
-	h.done(j, model.RunFail, day(4), AttemptFinal, nil)
-	h.done(j, model.RunOK, day(5), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(3), nil)
+	h.done(j, model.RunFail, day(4), nil)
+	h.done(j, model.RunOK, day(5), nil)
 	h.tick()
 	h.wantApprise(2)
 	if h.apprises[1].msg.Type != apprise.TypeSuccess || !strings.Contains(h.apprises[1].msg.Title, "erholt") {
@@ -371,7 +369,7 @@ func TestReminderTiming(t *testing.T) {
 		j.Rules = []model.Rule{{On: []model.Event{model.EvFail}, Channels: []string{"apprise"}, Remind: 2 * time.Hour, Tail: -1}}
 	})
 
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
 	h.tick()
 	h.advance(119 * time.Minute)
 	h.wantApprise(1)
@@ -389,7 +387,7 @@ func TestReminderTiming(t *testing.T) {
 func TestRemindZeroMeansNever(t *testing.T) {
 	h := newHarness(t)
 	j := h.job("a", nil)
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
 	h.tick()
 	h.advance(30 * 24 * time.Hour)
 	h.wantApprise(1)
@@ -403,7 +401,7 @@ func TestAckStopsReminders(t *testing.T) {
 			{On: []model.Event{model.EvRecover}, Channels: []string{"apprise"}, Tail: -1},
 		}
 	})
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
 	h.tick()
 
 	ack := h.now
@@ -412,7 +410,7 @@ func TestAckStopsReminders(t *testing.T) {
 	h.wantApprise(1)
 
 	// Recovery is still announced and ends the acknowledgement.
-	h.done(j, model.RunOK, day(2), AttemptFinal, nil)
+	h.done(j, model.RunOK, day(2), nil)
 	h.tick()
 	h.wantApprise(2)
 	if h.store.flags["a"].AckedAt != nil {
@@ -428,17 +426,17 @@ func TestMuteUntilRecovery(t *testing.T) {
 			{On: []model.Event{model.EvRecover}, Channels: []string{"apprise"}, Tail: -1},
 		}
 	})
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
 	h.tick()
 	h.wantApprise(1)
 
 	h.store.flags["a"] = model.Flags{Job: "a", MuteRecover: true}
 	h.advance(3 * time.Hour)
-	h.done(j, model.RunFail, day(2), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(2), nil)
 	h.advance(time.Second)
 	h.wantApprise(1)
 
-	h.done(j, model.RunOK, day(3), AttemptFinal, nil)
+	h.done(j, model.RunOK, day(3), nil)
 	h.tick()
 	h.wantApprise(2)
 	if h.store.flags["a"].MuteRecover {
@@ -452,13 +450,13 @@ func TestMuteUntilTime(t *testing.T) {
 	until := h.now.Add(time.Hour)
 	h.store.flags["a"] = model.Flags{Job: "a", MutedUntil: &until}
 
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
 	h.tick()
 	h.wantApprise(0)
 
 	// After the mute the next failing slot speaks: nothing was announced yet.
 	h.advance(2 * time.Hour)
-	h.done(j, model.RunFail, day(2), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(2), nil)
 	h.tick()
 	h.wantApprise(1)
 }
@@ -466,7 +464,7 @@ func TestMuteUntilTime(t *testing.T) {
 func TestDryRunSilent(t *testing.T) {
 	h := newHarness(t)
 	j := h.job("a", nil)
-	h.done(j, model.RunFail, day(1), AttemptFinal, func(r *model.Run) { r.Dry = true })
+	h.done(j, model.RunFail, day(1), func(r *model.Run) { r.Dry = true })
 	h.tick()
 	h.wantApprise(0)
 	if d, _ := h.store.Disturbance("a"); d != nil {
@@ -484,7 +482,7 @@ func TestJobRulesReplaceProfile(t *testing.T) {
 	})
 
 	for _, j := range []*model.Job{a, b, c} {
-		h.done(j, model.RunFail, day(1), AttemptFinal, nil)
+		h.done(j, model.RunFail, day(1), nil)
 	}
 	h.tick()
 
@@ -507,10 +505,10 @@ func TestQuietHoursMergeToOneMessage(t *testing.T) {
 	})
 
 	h.at(2, 15)
-	h.done(j, model.RunFail, day(11), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(11), nil)
 	h.tick()
 	h.at(3, 15)
-	h.done(j, model.RunOK, day(11), AttemptFinal, nil)
+	h.done(j, model.RunOK, day(11), nil)
 	h.tick()
 	h.at(6, 59)
 	h.tick()
@@ -542,7 +540,7 @@ func TestQuietHoursJobOverridesAndUrgent(t *testing.T) {
 
 	h.at(2, 15)
 	for _, j := range []*model.Job{a, b, c} {
-		h.done(j, model.RunFail, day(11), AttemptFinal, nil)
+		h.done(j, model.RunFail, day(11), nil)
 	}
 	h.tick()
 
@@ -561,7 +559,7 @@ func TestChangeAndReloadIgnoreDigest(t *testing.T) {
 	h.set.Settings.Profiles["standard"] = rules
 
 	h.at(9, 0)
-	h.done(a, model.RunOK, day(11), AttemptFinal, func(r *model.Run) { r.Message = "neu: 2" })
+	h.done(a, model.RunOK, day(11), func(r *model.Run) { r.Message = "neu: 2" })
 	h.tick()
 	h.wantApprise(1)
 
@@ -581,9 +579,9 @@ func TestDigestCollectsSuccessNotFail(t *testing.T) {
 	b := h.job("b", func(j *model.Job) { j.Rules = rules })
 
 	h.at(9, 0)
-	h.done(a, model.RunOK, day(11), AttemptFinal, func(r *model.Run) { r.Summary = "alles gut" })
-	h.done(b, model.RunOK, day(11), AttemptFinal, nil)
-	h.done(a, model.RunFail, day(12), AttemptFinal, nil)
+	h.done(a, model.RunOK, day(11), func(r *model.Run) { r.Summary = "alles gut" })
+	h.done(b, model.RunOK, day(11), nil)
+	h.done(a, model.RunFail, day(12), nil)
 	h.tick()
 
 	// Only the failure went out; both successes wait for 08:00 tomorrow.
@@ -610,7 +608,7 @@ func TestAppriseDownFallsBackToMail(t *testing.T) {
 	j := h.job("a", nil)
 	h.appriseErr = errors.New("connection refused")
 
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
 	h.tick()               // try 1
 	h.advance(time.Minute) // try 2
 	h.wantApprise(0)
@@ -649,7 +647,7 @@ func TestAppriseDownFallsBackToMail(t *testing.T) {
 	}
 
 	// Next message skips the down channel at once.
-	h.done(h.set.Jobs["a"], model.RunOK, day(2), AttemptFinal, nil)
+	h.done(h.set.Jobs["a"], model.RunOK, day(2), nil)
 	h.tick()
 	if len(h.mails) != 2 {
 		t.Fatalf("mails = %d, want 2", len(h.mails))
@@ -658,7 +656,7 @@ func TestAppriseDownFallsBackToMail(t *testing.T) {
 	// After the probe interval apprise is tried once; success brings it up.
 	h.appriseErr = nil
 	h.advance(probeEvery)
-	h.done(h.set.Jobs["a"], model.RunFail, day(3), AttemptFinal, nil)
+	h.done(h.set.Jobs["a"], model.RunFail, day(3), nil)
 	h.tick()
 	h.wantApprise(1)
 	if h.eng.Health()[0].Down {
@@ -673,7 +671,7 @@ func TestOneChannelRuleBothChannelsNoDuplicate(t *testing.T) {
 	})
 	h.appriseErr = errors.New("down")
 
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
 	h.tick()
 	h.advance(time.Minute)
 	h.advance(4 * time.Minute)
@@ -693,7 +691,7 @@ func TestBothDownKeptAndSentLater(t *testing.T) {
 	h.appriseErr = errors.New("down")
 	h.mailErr = errors.New("down")
 
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
 	h.tick()
 	h.advance(time.Minute)
 	h.advance(4 * time.Minute) // apprise exhausted, mail try 1
@@ -725,7 +723,7 @@ func TestSuccessfulSendFlushesParked(t *testing.T) {
 	h.appriseErr = errors.New("down")
 	h.mailErr = errors.New("down")
 
-	h.done(a, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(1), nil)
 	for i := 0; i < 6; i++ {
 		h.advance(5 * time.Minute)
 	}
@@ -735,7 +733,7 @@ func TestSuccessfulSendFlushesParked(t *testing.T) {
 
 	// A different message succeeds on mail; the parked one follows at once.
 	h.mailErr = nil
-	h.done(b, model.RunOK, day(1), AttemptFinal, nil)
+	h.done(b, model.RunOK, day(1), nil)
 	h.advance(time.Second)
 	h.advance(time.Second)
 	if len(h.mails) != 2 || len(h.store.outbox) != 0 {
@@ -778,7 +776,7 @@ func TestEventsChangeSlowStartMissedInvalidReload(t *testing.T) {
 	}
 
 	// ok run with message and slow: change wins over success, slow also fires? One per rule.
-	h.done(j, model.RunOK, day(1), AttemptFinal, func(r *model.Run) { r.Message = "neu: 2" })
+	h.done(j, model.RunOK, day(1), func(r *model.Run) { r.Message = "neu: 2" })
 	collect()
 	if len(titles) != 2 || !strings.Contains(titles[1], "Änderung|info") {
 		t.Fatalf("change: %v", titles)
@@ -788,7 +786,7 @@ func TestEventsChangeSlowStartMissedInvalidReload(t *testing.T) {
 	}
 
 	// Slow, no message: success outranks slow for the same rule.
-	h.done(j, model.RunOK, day(2), AttemptFinal, nil)
+	h.done(j, model.RunOK, day(2), nil)
 	collect()
 	if len(titles) != 3 || !strings.Contains(titles[2], "erfolgreich|success") {
 		t.Fatalf("success: %v", titles)
@@ -828,7 +826,7 @@ func TestSlowFiresWhenListened(t *testing.T) {
 		j.Slow = time.Second
 		j.Rules = []model.Rule{{On: []model.Event{model.EvSlow}, Channels: []string{"apprise"}, Tail: -1}}
 	})
-	h.done(j, model.RunOK, day(1), AttemptFinal, nil) // 3 s
+	h.done(j, model.RunOK, day(1), nil) // 3 s
 	h.tick()
 	h.wantApprise(1)
 }
@@ -874,7 +872,7 @@ func TestReloadKeepsFailDisturbance(t *testing.T) {
 	h := newHarness(t)
 	h.set.Settings.Profiles["standard"][1].On = []model.Event{model.EvRecover}
 	a := h.job("a", nil)
-	h.done(a, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(1), nil)
 	h.tick()
 	h.wantApprise(1)
 
@@ -904,7 +902,7 @@ func TestRepairedFileKeepsFailure(t *testing.T) {
 	h.set.Settings.Profiles["standard"][0].On = []model.Event{model.EvFail, model.EvInvalid}
 	h.set.Settings.Profiles["standard"][1].On = []model.Event{model.EvRecover}
 	a := h.job("a", nil)
-	h.done(a, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(1), nil)
 	h.tick()
 	_ = h.eng.Invalid(model.LoadError{Job: "a", File: "a/job.toml", Msg: "bad"})
 	h.tick()
@@ -923,7 +921,7 @@ func TestRepairedFileKeepsFailure(t *testing.T) {
 		t.Fatalf("failure after the repair: %+v", d)
 	}
 
-	h.done(a, model.RunOK, day(2), AttemptFinal, nil)
+	h.done(a, model.RunOK, day(2), nil)
 	h.tick()
 	h.wantApprise(4)
 	if d, _ := h.store.Disturbance("a"); d != nil {
@@ -940,14 +938,14 @@ func TestRepairRestoresSentOfFailure(t *testing.T) {
 	}
 	a := h.job("a", nil)
 
-	h.done(a, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(1), nil)
 	_ = h.eng.Invalid(model.LoadError{Job: "a", File: "a/job.toml", Msg: "bad"})
 	h.tick()
 	h.wantApprise(1)
 
 	_ = h.eng.Reloaded(Reload{Fixed: []string{"a"}})
 	for d := 2; d <= 6; d++ {
-		h.done(a, model.RunFail, day(d), AttemptFinal, nil)
+		h.done(a, model.RunFail, day(d), nil)
 	}
 	h.tick()
 	h.wantApprise(2)
@@ -964,14 +962,14 @@ func TestRepairRestoresStreak(t *testing.T) {
 		}
 	})
 
-	h.done(a, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(1), nil)
 	_ = h.eng.Invalid(model.LoadError{Job: "a", File: "a/job.toml", Msg: "bad"})
 	_ = h.eng.Reloaded(Reload{Fixed: []string{"a"}})
-	h.done(a, model.RunFail, day(2), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(2), nil)
 	h.tick()
 	h.wantApprise(1)
 
-	h.done(a, model.RunFail, day(3), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(3), nil)
 	h.tick()
 	h.wantApprise(2)
 }
@@ -984,9 +982,9 @@ func TestInvalidFileDoesNotTouchFailure(t *testing.T) {
 		j.Rules = []model.Rule{{On: []model.Event{model.EvFail, model.EvInvalid}, Channels: []string{"apprise"}, Tail: -1}}
 	})
 
-	h.done(a, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(1), nil)
 	_ = h.eng.Invalid(model.LoadError{Job: "a", File: "a/job.toml", Msg: "bad"})
-	h.done(a, model.RunFail, day(2), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(2), nil)
 	h.tick()
 	h.wantApprise(2)
 
@@ -1007,9 +1005,9 @@ func TestOkRunLeavesFileDisturbance(t *testing.T) {
 		}}
 	})
 
-	h.done(a, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(1), nil)
 	_ = h.eng.Invalid(model.LoadError{Job: "a", File: "a/job.toml", Msg: "bad"})
-	h.done(a, model.RunOK, day(2), AttemptFinal, nil)
+	h.done(a, model.RunOK, day(2), nil)
 	h.tick()
 	h.wantApprise(3)
 
@@ -1034,7 +1032,7 @@ func TestRemovedJobClosesSilently(t *testing.T) {
 			Remind: 24 * time.Hour, Tail: -1,
 		}}
 	})
-	h.done(a, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(1), nil)
 	_ = h.eng.Invalid(model.LoadError{Job: "a", File: "a/job.toml", Msg: "bad"})
 	h.tick()
 	h.wantApprise(2)
@@ -1074,7 +1072,7 @@ func TestFileRepairResetsFlags(t *testing.T) {
 		t.Fatalf("flags kept after the repair: %+v", f)
 	}
 
-	h.done(a, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(1), nil)
 	h.tick()
 	h.wantApprise(1)
 }
@@ -1087,11 +1085,11 @@ func TestOkRunKeepsFlagsWhileFileBroken(t *testing.T) {
 	} {
 		h := newHarness(t)
 		a := h.job("a", nil)
-		h.done(a, model.RunFail, day(1), AttemptFinal, nil)
+		h.done(a, model.RunFail, day(1), nil)
 		_ = h.eng.Invalid(model.LoadError{Job: "a", File: "a/job.toml", Msg: "bad"})
 		h.store.flags["a"] = f
 
-		h.done(a, model.RunOK, day(2), AttemptFinal, nil)
+		h.done(a, model.RunOK, day(2), nil)
 		if got := h.store.flags["a"]; got.AckedAt != f.AckedAt || got.MuteRecover != f.MuteRecover {
 			t.Errorf("%s: flags reset while the file is broken: %+v", name, got)
 		}
@@ -1114,7 +1112,7 @@ func TestFileFixedNoteIsNotDigested(t *testing.T) {
 		}}
 	})
 	h.at(9, 0)
-	h.done(a, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(1), nil)
 	_ = h.eng.Invalid(model.LoadError{Job: "a", File: "a/job.toml", Msg: "bad"})
 	_ = h.eng.Reloaded(Reload{Fixed: []string{"a"}})
 	h.tick()
@@ -1138,7 +1136,7 @@ func TestDeliveryRecordsNote(t *testing.T) {
 		}}
 	})
 	h.at(9, 0)
-	h.done(a, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(1), nil)
 	_ = h.eng.Invalid(model.LoadError{Job: "a", File: "a/job.toml", Msg: "bad"})
 	_ = h.eng.Reloaded(Reload{Fixed: []string{"a"}})
 	h.tick()
@@ -1166,7 +1164,7 @@ func TestQuietCourseShowsFileFixed(t *testing.T) {
 	})
 
 	h.at(2, 0)
-	h.done(a, model.RunFail, day(11), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(11), nil)
 	h.at(2, 10)
 	_ = h.eng.Invalid(model.LoadError{Job: "a", File: "a/job.toml", Msg: "bad"})
 	h.at(2, 20)
@@ -1192,7 +1190,7 @@ func TestQuietCourseShowsFileFixed(t *testing.T) {
 func TestRemovedJobResetsFlags(t *testing.T) {
 	h := newHarness(t)
 	a := h.job("a", nil)
-	h.done(a, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(1), nil)
 	h.tick()
 	h.wantApprise(1)
 	h.store.flags["a"] = model.Flags{Job: "a", MuteRecover: true}
@@ -1204,7 +1202,7 @@ func TestRemovedJobResetsFlags(t *testing.T) {
 	}
 
 	a = h.job("a", nil)
-	h.done(a, model.RunFail, day(2), AttemptFinal, nil)
+	h.done(a, model.RunFail, day(2), nil)
 	h.tick()
 	h.wantApprise(2)
 }
@@ -1221,7 +1219,7 @@ func TestTailAndAttach(t *testing.T) {
 			{On: []model.Event{model.EvFail}, Channels: []string{"mail"}, Tail: 0, Attach: true, To: []string{"x@y.de"}},
 		}
 	})
-	h.done(j, model.RunFail, day(1), AttemptFinal, func(r *model.Run) { r.Output = out })
+	h.done(j, model.RunFail, day(1), func(r *model.Run) { r.Output = out })
 	h.tick()
 
 	body := h.apprises[0].msg.Body
@@ -1249,7 +1247,7 @@ func TestSubChannelTagAndEnglish(t *testing.T) {
 	j := h.job("a", func(j *model.Job) {
 		j.Rules = []model.Rule{{On: []model.Event{model.EvFail}, Channels: []string{"apprise:handy"}, Tail: -1}}
 	})
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
 	h.tick()
 	h.wantApprise(1)
 	if h.apprises[0].tag != "mobile" || !strings.Contains(h.apprises[0].msg.Title, "failed") {
@@ -1264,7 +1262,7 @@ func TestMissingSecretFailsDelivery(t *testing.T) {
 		Secrets: func(...string) (map[string]string, error) { return map[string]string{}, nil },
 	})
 	j := h.job("a", nil)
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
 	h.tick()
 	if len(h.store.deliv) != 1 || h.store.deliv[0].OK || !strings.Contains(h.store.deliv[0].Error, secrets.AppriseKey) {
 		t.Fatalf("deliveries = %+v", h.store.deliv)
@@ -1359,9 +1357,9 @@ func TestOKClosesUnannouncedDisturbance(t *testing.T) {
 	j := h.job("a", func(j *model.Job) {
 		j.Rules = []model.Rule{{On: []model.Event{model.EvFail}, Channels: []string{"apprise"}, After: 2, Tail: -1}}
 	})
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
-	h.done(j, model.RunOK, day(2), AttemptFinal, nil)
-	h.done(j, model.RunFail, day(3), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
+	h.done(j, model.RunOK, day(2), nil)
+	h.done(j, model.RunFail, day(3), nil)
 	h.tick()
 	h.wantApprise(0)
 }
@@ -1371,7 +1369,7 @@ func TestMissedAfterFailReports(t *testing.T) {
 	j := h.job("a", func(j *model.Job) {
 		j.Rules = []model.Rule{{On: []model.Event{model.EvFail, model.EvMissed}, Channels: []string{"apprise"}, After: 2, Tail: -1}}
 	})
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
 	h.tick()
 	h.wantApprise(0)
 
@@ -1394,7 +1392,7 @@ func TestInvalidAfterFailReports(t *testing.T) {
 	h := newHarness(t)
 	h.set.Settings.Profiles["standard"][0].On = []model.Event{model.EvFail, model.EvInvalid}
 	j := h.job("a", nil)
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
 	h.tick()
 	h.wantApprise(1)
 

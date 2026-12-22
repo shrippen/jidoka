@@ -275,7 +275,7 @@ func ruleForm(r conf.DraftRule) RuleForm {
 		On: r.On, Channels: r.Channels, To: strings.Join(r.To, "\n"),
 		Remind: r.Remind, Digest: r.Digest, Urgent: r.Urgent, Attach: r.AttachOutput,
 	}
-	if r.After > 0 {
+	if r.After != 0 {
 		f.After = strconv.Itoa(r.After)
 	}
 	if r.Tail != nil {

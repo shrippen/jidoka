@@ -75,6 +75,18 @@ func (m *Masker) String(s string) string {
 	return out.String()
 }
 
+// Holds reports whether a whole secret form is in s. Unlike String it lets
+// the mere beginning of one pass: "mail" does not hold "mailpass".
+func (m *Masker) Holds(s string) bool {
+	text := []byte(s)
+	for i := range text {
+		if n, _ := m.match(text[i:]); n > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // match finds the secret form text begins with. begun reports that text ends
 // inside a form: more of it may follow.
 func (m *Masker) match(text []byte) (length int, begun bool) {

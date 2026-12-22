@@ -346,7 +346,9 @@ entfernen“ löscht ihn. Die Seite „Geheimnisse“ führt sie weiter auf.
 „Als YAML exportieren“ lädt Einstellungen und Profile als
 `jidoka-settings.yaml`, „Importieren“ ersetzt beides durch eine solche
 Datei. Geprüft wird wie beim Speichern; mit einem Fehler bleibt alles
-unverändert.
+unverändert. Die Meldung nennt einen abgelehnten Wert wie im Formular; bei
+unlesbaren Zeilen und unbekannten Schlüsseln nennt sie nur die Zeile und
+den Schlüssel.
 
 Die Datei enthält keine Geheimnisse:
 

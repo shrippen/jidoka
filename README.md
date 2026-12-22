@@ -347,7 +347,9 @@ entfernen“ löscht ihn. Die Seite „Geheimnisse“ führt sie weiter auf.
 „Als YAML exportieren“ lädt Einstellungen und Profile als
 `jidoka-settings.yaml`, „Importieren“ ersetzt beides durch eine solche
 Datei. Geprüft wird wie beim Speichern; mit einem Fehler bleibt alles
-unverändert.
+unverändert. Die Meldung nennt einen abgelehnten Wert wie im Formular; bei
+unlesbaren Zeilen und unbekannten Schlüsseln nennt sie nur die Zeile und
+den Schlüssel.
 
 Die Datei enthält keine Geheimnisse:
 
@@ -482,7 +484,7 @@ Arbeitsverzeichnis ist der Ordner des Jobs. Schreiben darf der Job in
 - **Erfolg** heißt Exit-Code 0. Alles andere ist `fail`.
 - **Ausgabe** (stdout und stderr, zeitlich geordnet) wird je Lauf
   gespeichert, bei mehr als 256 KiB bleiben Anfang und Ende. Während des
-  Laufs zeigen Lauf-Seite und API die Ausgabe bis dahin, ebenso verdeckt;
+  Laufs zeigen Lauf-Seite und `GET /api/v1/runs/{id}` die Ausgabe bis dahin, ebenso verdeckt;
   gespeichert wird sie erst am Ende. Viele Programme puffern, wenn sie
   nicht in ein Terminal schreiben (Python: `PYTHONUNBUFFERED=1`).
 - Werte aller Geheimnisse ab 6 Zeichen (auch in Base64- und

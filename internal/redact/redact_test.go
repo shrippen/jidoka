@@ -121,3 +121,14 @@ func TestNilAndEmpty(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestHolds(t *testing.T) {
+	m := New([]string{"mailpass"})
+	for in, want := range map[string]bool{
+		"mail": false, "": false, "x mailpass": true, "bWFpbHBhc3M=": true, "xmailpas": false,
+	} {
+		if got := m.Holds(in); got != want {
+			t.Errorf("%q: got %t", in, got)
+		}
+	}
+}

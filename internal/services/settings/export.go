@@ -3,6 +3,7 @@ package settings
 import (
 	"bytes"
 	"errors"
+	"io"
 	"net/url"
 	"regexp"
 	"slices"
@@ -195,7 +196,7 @@ func (s *Service) Export() ([]byte, error) {
 // holdsLogin reports whether a field of d holds access data.
 func holdsLogin(f openField, d conf.Draft, mask *redact.Masker) bool {
 	for _, text := range f.texts(d) {
-		if text != "" && (f.login(text) || mask.String(text) != text) {
+		if text != "" && (f.login(text) || mask.Holds(text)) {
 			return true
 		}
 	}
@@ -219,7 +220,7 @@ func encodeExport(file exportFile, mask *redact.Masker) ([]byte, error) {
 // treeHolds looks at the texts before YAML quotes them: `a"b` is written
 // as "a\"b".
 func treeHolds(n *yaml.Node, mask *redact.Masker) bool {
-	if mask.String(n.Value) != n.Value {
+	if mask.Holds(n.Value) {
 		return true
 	}
 	for _, c := range n.Content {
@@ -312,6 +313,12 @@ func decodeExport(src []byte) (exportFile, *model.LoadError) {
 
 	if err := dec.Decode(&file); err != nil {
 		le := fileErr(err)
+		return exportFile{}, &le
+	}
+
+	// A second document would be dropped in silence.
+	if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
+		le := fieldErr(fieldFile, keyFileYAML)
 		return exportFile{}, &le
 	}
 

@@ -24,7 +24,6 @@ import (
 	"jidoka/internal/services/alerts"
 	"jidoka/internal/services/jobs"
 	"jidoka/internal/services/plan"
-	"jidoka/internal/services/runs"
 	"jidoka/internal/services/secrets"
 	"jidoka/internal/services/watch"
 )
@@ -49,13 +48,18 @@ const (
 // ErrNotFound means no such job or run.
 var ErrNotFound = errors.New("status: not found")
 
+// Liver has the output of a running run so far, like runs.Service.
+type Liver interface {
+	Live(runID int64) (string, bool)
+}
+
 // Deps wires the service. DB and Jobs are required; the others may be nil
 // (the matching fields stay empty).
 type Deps struct {
 	DB      *sql.DB
 	Jobs    *jobs.Service
 	Plan    *plan.Planner
-	Runs    *runs.Service // nil: no output of running runs
+	Runs    Liver // nil: no output of running runs
 	Watch   *watch.Watch
 	Alerts  *alerts.Engine
 	Secrets *secrets.Service

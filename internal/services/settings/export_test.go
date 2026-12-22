@@ -176,6 +176,26 @@ func TestExportRefused(t *testing.T) {
 	}
 }
 
+// The beginning of a secret is no secret: an address on the same host as
+// the hook, or the word "mail" beside a secret "mailpass-2024".
+func TestExportKeepsBeginnings(t *testing.T) {
+	r := newRig(t)
+	r.mustSave(fullForm(r.form()))
+	for name, value := range map[string]string{
+		secrets.AndonHookURL: "https://andon.example.org/hooks/1/abcdef",
+		"JOB_TOKEN":          "mailpass-2024",
+	} {
+		if err := r.sec.Set(name, value, "tester"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	doc := r.export()
+	if strings.Contains(doc, "left_out") || !strings.Contains(doc, "andon_url: https://andon.example.org") {
+		t.Errorf("got\n%s", doc)
+	}
+}
+
 // A stored document that does not load is not exported as the defaults.
 func TestExportBroken(t *testing.T) {
 	r := newRig(t)
@@ -187,7 +207,8 @@ func TestExportBroken(t *testing.T) {
 	}
 }
 
-// A bad file stores nothing, names the place and repeats no value.
+// A bad file stores nothing and names the place. What cannot be read, or
+// has an unknown key, is not repeated; a refused value is, as in the form.
 func TestImportRefused(t *testing.T) {
 	const standard = "  profiles:\n    standard:\n      - on: [fail]\n        channels: [mail]\n"
 
@@ -197,6 +218,8 @@ func TestImportRefused(t *testing.T) {
 		"unknown key":  {"settings:\n  smtp_password: hunter2\n" + standard, "file", `Line 2: unknown key "smtp_password"`},
 		"wrong type":   {"settings:\n  keep_runs: hunter2\n" + standard, "file", "Line 2"},
 		"bad zone":     {"settings:\n  zone: Mars/Base\n" + standard, "zone", "Mars/Base"},
+		"negative":     {"settings:\n  profiles:\n    standard:\n      - on: [fail]\n        channels: [mail]\n        after: -3\n", "profiles.standard.rules[0].after", ""},
+		"two parts":    {"settings:\n" + standard + "---\nsecret: hunter2\n", "file", "YAML"},
 		"no standard":  {"settings:\n  zone: UTC\n", "profiles.standard", "required"},
 		"profile name": {"settings:\n" + standard + "    \"a b\":\n      - on: [fail]\n        channels: [mail]\n", "profiles.a b.name", "letters"},
 		"no rule":      {"settings:\n" + standard + "    leer: []\n", "profiles.leer.rules", ""},

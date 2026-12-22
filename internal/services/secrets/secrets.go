@@ -124,6 +124,17 @@ func (s *Service) List() ([]Info, error) {
 	return out, err
 }
 
+// SealedError: a stored secret that the master key does not open; it was
+// sealed with another one.
+type SealedError struct {
+	Name string
+	err  error
+}
+
+func (e SealedError) Error() string { return "secret " + e.Name + ": " + e.err.Error() }
+
+func (e SealedError) Unwrap() error { return e.err }
+
 // Resolve returns the values of names for one run (J7). Names that do not
 // exist come back in missing: the run then fails without starting the
 // script. Without a master key it returns crypto.ErrMissingKey, so the
@@ -152,7 +163,7 @@ func (s *Service) Resolve(names []string) (map[string]string, []string, error) {
 			// The error names the secret, never the value.
 			v, err := crypto.Decrypt(enc, crypto.PurposeSecret)
 			if err != nil {
-				return fmt.Errorf("secret %s: %w", name, err)
+				return SealedError{Name: name, err: err}
 			}
 			values[name] = v
 		}

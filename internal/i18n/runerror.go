@@ -6,6 +6,7 @@ import "jidoka/internal/model"
 const (
 	RunErrSecret  = "run_error.secret"  // a named secret is not set (J7)
 	RunErrNoKey   = "run_error.no_key"  // MASTER_KEY is not set (Z7)
+	RunErrSealed  = "run_error.sealed"  // MASTER_KEY does not open a secret (Z7)
 	RunErrRunning = "run_error.running" // the slot fell into a running run (J5)
 	RunErrQueue   = "run_error.queue"   // waited longer than the next slot is away (B4)
 )

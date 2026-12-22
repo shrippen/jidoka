@@ -706,3 +706,30 @@ func TestCancelRunningRun(t *testing.T) {
 		t.Errorf("audit: %+v", got)
 	}
 }
+
+// "Andon-Kachel bei 0, 1 und 50 Jobs": one answer holds every job with what
+// the tile shows. That Andon asks once is TestJidokaOneJobRequest there.
+func TestAPIJobsInOneAnswer(t *testing.T) {
+	b := newBackend(t, "")
+	tok := b.token(access.RightRead)
+
+	for _, n := range []int{0, 1, 50} {
+		if err := os.RemoveAll(b.dir); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(b.dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for i := range n {
+			b.job(fmt.Sprintf("job-%d", i), "echo hi\n", "")
+		}
+		if err := b.jobs.Load(); err != nil {
+			t.Fatal(err)
+		}
+
+		out := decode(t, b.call("GET", "/api/v1/jobs?limit=200", tok))
+		if list, _ := out["jobs"].([]any); len(list) != n || out["total"] != float64(n) {
+			t.Errorf("%d jobs: got %d, total %v", n, len(list), out["total"])
+		}
+	}
+}

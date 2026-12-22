@@ -194,6 +194,7 @@ state:
 run_error:
   secret: "Secret missing: {names}"
   no_key: MASTER_KEY is missing.
+  sealed: "Secret {names} cannot be read with this MASTER_KEY."
   running: The previous run was still running.
   queue: Waited too long for a free place.
 

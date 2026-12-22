@@ -194,6 +194,7 @@ state:
 run_error:
   secret: "Geheimnis fehlt: {names}"
   no_key: MASTER_KEY fehlt.
+  sealed: "Das Geheimnis {names} lässt sich mit diesem MASTER_KEY nicht lesen."
   running: Der vorige Lauf lief noch.
   queue: Zu lange auf einen freien Platz gewartet.
 

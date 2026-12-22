@@ -399,3 +399,16 @@ func TestHomePerJob(t *testing.T) {
 		t.Errorf("home dir: %v", err)
 	}
 }
+
+// "Job nennt ein Geheimnis nicht": it exists, but the job does not get it.
+func TestUnnamedSecretNotPassed(t *testing.T) {
+	e := setup(t)
+	if err := e.sec.Set("OTHER_TOKEN", "hunter2-hunter2", "test"); err != nil {
+		t.Fatal(err)
+	}
+
+	r := e.exec(job(t, "env\n"), model.TrigManual)
+	if r.State != model.RunOK || strings.Contains(r.Output, "OTHER_TOKEN") {
+		t.Errorf("%s: %s", r.State, r.Output)
+	}
+}

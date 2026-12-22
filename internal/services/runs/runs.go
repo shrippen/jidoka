@@ -311,6 +311,10 @@ func (s *Service) resolve(job *model.Job) (map[string]string, model.RunError) {
 	if errors.Is(err, crypto.ErrMissingKey) {
 		return nil, i18n.RunError(i18n.RunErrNoKey, "")
 	}
+	var sealed secrets.SealedError
+	if errors.As(err, &sealed) {
+		return nil, i18n.RunError(i18n.RunErrSealed, sealed.Name)
+	}
 	if err != nil {
 		return nil, sysError(err)
 	}

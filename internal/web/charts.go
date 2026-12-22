@@ -40,6 +40,8 @@ const (
 	planNowTop    = 12
 	planAxisPad   = 6
 	planNameDrop  = 2
+	planNameLine  = 13 // from one line of a long name to the next
+	planNameCols  = 26 // letters of a name line that fit left of planLeft
 	planStateDrop = 12
 )
 
@@ -65,8 +67,7 @@ type planMark struct {
 // planLane is one job's row.
 type planLane struct {
 	Y         px
-	Name      string
-	NameY     px
+	Name      []planLine
 	StateY    px
 	Href      string
 	StateWord string
@@ -74,6 +75,12 @@ type planLane struct {
 	PausedX   px
 	Marks     []planMark
 	Notes     []planNote
+}
+
+// planLine is one line of a job's name.
+type planLine struct {
+	Text string
+	Y    px
 }
 
 // planNote is a word drawn on a lane, like "overdue".
@@ -112,7 +119,12 @@ type planView struct {
 func (u ui) plan(tt status.Timetable) planView {
 	end := tt.Day.AddDate(0, 0, 1)
 	span := end.Sub(tt.Day)
-	height := planTop + planRow*len(tt.Lanes) + planBottom
+	names := make([][]string, len(tt.Lanes))
+	height := planTop + planBottom
+	for i, l := range tt.Lanes {
+		names[i] = wrap(l.Name, planNameCols)
+		height += laneHeight(names[i])
+	}
 
 	x := func(t time.Time) px {
 		f := float64(t.Sub(tt.Day)) / float64(span)
@@ -131,8 +143,11 @@ func (u ui) plan(tt status.Timetable) planView {
 		v.Hours = append(v.Hours, planHour{X: x(t), Label: fmt.Sprintf("%02d:00", h)})
 	}
 
+	top := planTop
 	for i, l := range tt.Lanes {
-		v.Lanes = append(v.Lanes, u.lane(tt, l, i, end, x))
+		h := laneHeight(names[i])
+		v.Lanes = append(v.Lanes, u.lane(tt, l, names[i], px(top)+px(h)/2, end, x))
+		top += h
 	}
 
 	if !tt.Now.Before(tt.Day) && tt.Now.Before(end) {
@@ -144,10 +159,53 @@ func (u ui) plan(tt status.Timetable) planView {
 	return v
 }
 
-func (u ui) lane(tt status.Timetable, l status.Lane, i int, end time.Time, x func(time.Time) px) planLane {
-	y := px(planTop + i*planRow + planRow/2)
+// laneHeight is planRow, and more for a name of several lines.
+func laneHeight(name []string) int {
+	return planRow + (len(name)-1)*planNameLine
+}
+
+// nameLines puts the lines of a name and the state word below them around y.
+//
+//	Immich albums from
+//	shoot folders       ──── y
+//	ok
+func nameLines(name []string, y px) (lines []planLine, stateY px) {
+	first := y - px(len(name)-1)*planNameLine/2 - planNameDrop
+	for i, text := range name {
+		lines = append(lines, planLine{Text: text, Y: first + px(i*planNameLine)})
+	}
+
+	return lines, lines[len(lines)-1].Y + planNameDrop + planStateDrop
+}
+
+// wrap breaks text at spaces into lines of at most cols letters; a longer
+// word is cut. It returns at least one line.
+func wrap(text string, cols int) []string {
+	var lines []string
+	line := []rune{}
+	for _, word := range strings.Fields(text) {
+		w := []rune(word)
+		if len(line) > 0 && len(line)+1+len(w) <= cols {
+			line = append(append(line, ' '), w...)
+			continue
+		}
+		if len(line) > 0 {
+			lines = append(lines, string(line))
+		}
+		for ; len(w) > cols; w = w[cols:] {
+			lines = append(lines, string(w[:cols]))
+		}
+		line = w
+	}
+
+	return append(lines, string(line))
+}
+
+// lane draws job l around the height y; name holds its name in lines.
+func (u ui) lane(tt status.Timetable, l status.Lane, name []string, y px, end time.Time, x func(time.Time) px) planLane {
+	lines, stateY := nameLines(name, y)
 	out := planLane{
-		Y: y, Name: l.Name, NameY: y - planNameDrop, StateY: y + planStateDrop,
+		Y: y, Name: lines, StateY: stateY,
 		Href: "/jobs/" + l.ID, Marks: []planMark{}, Notes: []planNote{},
 		StateWord: u.word("state.", string(l.State)),
 	}

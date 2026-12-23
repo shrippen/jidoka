@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Scripts only from this site and the visitor counter, none written into the page: put them in a file. -->
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' https://shrippen.github.io https://um.arianw.de; worker-src 'self' https://shrippen.github.io blob:; object-src 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Jidoka — Scripts on a schedule, with alerts</title>
 <meta name="description" content="Runs small scripts on a schedule, shows their state on a web page and reports failures, successes and missed runs by Apprise and mail.">

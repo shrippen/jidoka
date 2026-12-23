@@ -17,7 +17,6 @@ import (
 	"jidoka/internal/services/access"
 	"jidoka/internal/services/alerts"
 	"jidoka/internal/services/ops"
-	"jidoka/internal/services/plan"
 	"jidoka/internal/services/secrets"
 	"jidoka/internal/services/settings"
 	"jidoka/internal/services/status"
@@ -29,7 +28,6 @@ import (
 type Deps struct {
 	Access  *access.Service
 	Status  *status.Service
-	Plan    *plan.Planner
 	Ops     *ops.Service
 	Watch   *watch.Watch
 	Alerts  *alerts.Engine
@@ -58,11 +56,12 @@ type Server struct {
 	mux     *http.ServeMux
 	log     *slog.Logger
 	proxies []netip.Prefix
+	notices *notices
 }
 
 // New wires the routes.
 func New(d Deps) *Server {
-	s := &Server{deps: d, mux: http.NewServeMux(), log: d.Log}
+	s := &Server{deps: d, mux: http.NewServeMux(), log: d.Log, notices: newNotices()}
 	if s.log == nil {
 		s.log = slog.Default()
 	}

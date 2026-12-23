@@ -16,7 +16,8 @@ import (
 //	GET /                 board (O1)        GET /board/tiles   its poll fragment
 //	GET /plan             timetable (O2)    ?day=-1|0|1
 //	GET /jobs/{id}        job (O3)          ?before=<run id>
-//	GET /runs/{id}        run (O4)
+//	                                        GET /jobs/{id}/live  its poll fragment
+//	GET /runs/{id}        run (O4)          GET /runs/{id}/live  its poll fragment
 //	GET /channels         channels (O8)
 //	GET /secrets          secrets (O11)     ?name=<prefill>
 const (
@@ -40,7 +41,9 @@ func (s *Server) registerPages() {
 	get(boardTilesPath, s.fragBoard)
 	get(planPath, s.pagePlan)
 	get("/jobs/{id}", s.pageJob)
+	get("/jobs/{id}/live", s.fragJob)
 	get("/runs/{id}", s.pageRun)
+	get("/runs/{id}/live", s.fragRun)
 	get(channelsPath, s.pageChannels)
 	get(secretsPath, s.pageSecrets)
 }
@@ -81,8 +84,15 @@ type boardPage struct {
 
 func countsOf(c status.Counts) boardCounts {
 	by := c.ByState
+	bad := 0
+	for state, n := range by {
+		if state.Bad() {
+			bad += n
+		}
+	}
+
 	return boardCounts{
-		Bad:     by[model.JobFail] + by[model.JobTimeout] + by[model.JobInvalid],
+		Bad:     bad,
 		Missed:  by[model.JobMissed],
 		Running: by[model.JobRunning],
 		OK:      by[model.JobOK],
@@ -184,43 +194,76 @@ type jobPage struct {
 	Paged bool
 }
 
-func (s *Server) pageJob(w http.ResponseWriter, r *http.Request, sess *session) {
+// Live: the newest runs of a busy job; the page then polls.
+func (p jobPage) Live() bool {
+	return !p.Paged && !p.Removed && (p.Tile.Busy || p.Tile.State == model.JobRunning)
+}
+
+// jobOf reads a job page from run id before on; nil after an error page.
+func (s *Server) jobOf(w http.ResponseWriter, r *http.Request, sess *session, before int64) *jobPage {
 	st := s.reader(w, r, sess)
 	if st == nil {
-		return
-	}
-
-	before, _ := strconv.ParseInt(r.URL.Query().Get(paramBefore), 10, 64)
-	if before < 0 {
-		before = 0
+		return nil
 	}
 
 	p, err := st.Job(r.PathValue("id"), status.Page{Limit: jobRunsShown, Before: before})
 	if err != nil {
 		s.readFail(w, r, sess, err)
-		return
+		return nil
 	}
-	s.page(w, r, sess, "job", http.StatusOK, jobPage{JobPage: p, Paged: before > 0})
+	return &jobPage{JobPage: p, Paged: before > 0}
 }
 
-func (s *Server) pageRun(w http.ResponseWriter, r *http.Request, sess *session) {
+func (s *Server) pageJob(w http.ResponseWriter, r *http.Request, sess *session) {
+	before, _ := strconv.ParseInt(r.URL.Query().Get(paramBefore), 10, 64)
+	if before < 0 {
+		before = 0
+	}
+
+	if p := s.jobOf(w, r, sess, before); p != nil {
+		s.page(w, r, sess, "job", http.StatusOK, p)
+	}
+}
+
+// fragJob is the job page's <main>: what its poll swaps in.
+func (s *Server) fragJob(w http.ResponseWriter, r *http.Request, sess *session) {
+	if p := s.jobOf(w, r, sess, 0); p != nil {
+		s.fragment(w, r, sess, "job", "joblive", p)
+	}
+}
+
+// runOf reads the run page; nil after an error page.
+func (s *Server) runOf(w http.ResponseWriter, r *http.Request, sess *session) *status.RunPage {
 	st := s.reader(w, r, sess)
 	if st == nil {
-		return
+		return nil
 	}
 
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		s.fail(w, r, sess, http.StatusNotFound, errKeyNone)
-		return
+		return nil
 	}
 
 	p, err := st.Run(id)
 	if err != nil {
 		s.readFail(w, r, sess, err)
-		return
+		return nil
 	}
-	s.page(w, r, sess, "run", http.StatusOK, p)
+	return &p
+}
+
+func (s *Server) pageRun(w http.ResponseWriter, r *http.Request, sess *session) {
+	if p := s.runOf(w, r, sess); p != nil {
+		s.page(w, r, sess, "run", http.StatusOK, p)
+	}
+}
+
+// fragRun is the run page's <main>: what its poll swaps in.
+func (s *Server) fragRun(w http.ResponseWriter, r *http.Request, sess *session) {
+	if p := s.runOf(w, r, sess); p != nil {
+		s.fragment(w, r, sess, "run", "runlive", p)
+	}
 }
 
 // ── channels and secrets ──

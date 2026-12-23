@@ -17,21 +17,16 @@ package alerts
 
 import (
 	"context"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"jidoka/internal/conf"
 	"jidoka/internal/drivers/apprise"
 	"jidoka/internal/drivers/smtp"
+	"jidoka/internal/i18n"
 	"jidoka/internal/model"
-)
-
-// Secret names the engine asks for (Z5).
-const (
-	SecretAppriseKey   = "APPRISE_KEY"
-	SecretSMTPPassword = "SMTP_PASSWORD"
 )
 
 // Channel kinds, as written in rules. "apprise:handy" is kind apprise, tag key handy.
@@ -57,34 +52,10 @@ const (
 	// noteFileFixedState is its state line.
 	noteFileFixedState = "alert.file_fixed"
 
-	defaultProfile = "standard"
-	defaultTail    = 20
 	// DefaultLocale is used when the settings name no known language.
-	DefaultLocale = "de"
+	DefaultLocale = string(i18n.DefaultLocale)
 	globalName    = "Jidoka"
 )
-
-// Attempt tells whether a run ended its slot (J13).
-type Attempt int
-
-const (
-	// AttemptFinal: last try of the slot, or a run that needs no retry.
-	AttemptFinal Attempt = iota
-	// AttemptRetry: failed, another try follows; nothing is reported.
-	AttemptRetry
-)
-
-// Reload says what a reload changed (job ids).
-type Reload struct {
-	Added, Changed, Removed []string
-	// Fixed lists ids whose load error is gone; their "invalid"
-	// disturbance (file trouble) ends with a recover message.
-	Fixed []string
-	// Known lists every job id that is loaded or has a load error. Trouble
-	// of any other job id closes silently: the job is gone. nil skips
-	// this; KeyGlobal and KeyRepo are never closed by it.
-	Known []string
-}
 
 // AppriseFunc and MailFunc are the drivers; tests replace them.
 type (
@@ -99,6 +70,8 @@ type Config struct {
 	Set func() model.Set
 	// Secrets returns the named secrets; a missing one is absent or empty.
 	Secrets func(names ...string) (map[string]string, error)
+	// Mask hides secrets in the error of a send; nil leaves it as is.
+	Mask func(string) string
 	// Now defaults to time.Now.
 	Now func() time.Time
 	// Apprise and Mail default to the drivers.
@@ -158,26 +131,11 @@ func subjectOf(set model.Set, id, name string) subject {
 	return subject{id: id, key: id, name: name, job: job}
 }
 
-// rulesOf: the job's own rules replace the profile, never merge (M3, M4).
-// Rules == nil means "use the profile"; an empty non-nil slice means none.
+// rulesOf is the rule list in force for job.
 func rulesOf(set model.Set, job *model.Job) []model.Rule {
-	if job != nil && job.Rules != nil {
-		return job.Rules
-	}
-	name := defaultProfile
-	if job != nil && job.Profile != "" {
-		name = job.Profile
-	}
-	return set.Settings.Profiles[name]
-}
+	rules, _ := conf.RulesOf(set.Settings, job)
 
-func hasEvent(r model.Rule, ev model.Event) bool {
-	for _, e := range r.On {
-		if e == ev {
-			return true
-		}
-	}
-	return false
+	return rules
 }
 
 // Started reports that a run began (M2, S). Only the first attempt of a slot.
@@ -198,17 +156,16 @@ func (e *Engine) Started(job *model.Job, run model.Run) error {
 
 // RunDone derives events from a finished run (M2):
 //
-//	fail/timeout  final attempt only; opens or continues the disturbance
+//	fail/timeout  opens or continues the disturbance
 //	recover       first ok after a disturbance that was announced
 //	change        run.Message set
 //	success       every ok
 //	slow          ok, but longer than job.Slow
 //
 // A rule gets at most one message per run, in the order recover, change,
-// success, slow. prev is not used: the store knows the disturbance.
-// Dry, aborted and skipped runs are silent (J23).
-func (e *Engine) RunDone(job *model.Job, run model.Run, prev model.JobState, att Attempt) error {
-	_ = prev
+// success, slow. Callers report a slot's final result only (J13). Dry,
+// aborted and skipped runs are silent (J23).
+func (e *Engine) RunDone(job *model.Job, run model.Run) error {
 	if run.Dry {
 		return nil
 	}
@@ -221,9 +178,6 @@ func (e *Engine) RunDone(job *model.Job, run model.Run, prev model.JobState, att
 
 	switch {
 	case run.State.Broken():
-		if att == AttemptRetry {
-			return nil
-		}
 		ev := model.EvFail
 		if run.State == model.RunTimeout {
 			ev = model.EvTimeout
@@ -275,78 +229,6 @@ func (e *Engine) Invalid(le model.LoadError) error {
 	return e.disturb(set, sub, model.EvInvalid, &run, detail)
 }
 
-// Reloaded reports a reload (M2): one reload message per rule, and a
-// recover message for every file that works again.
-func (e *Engine) Reloaded(r Reload) error {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-
-	set := e.cfg.Set()
-	if err := e.closeGone(r.Known); err != nil {
-		return err
-	}
-
-	for _, id := range r.Fixed {
-		sub := subjectOf(set, id, id)
-		if id != KeyGlobal && id != KeyRepo {
-			sub.key = FileKey(id)
-		}
-		if err := e.recoverOf(set, sub, e.cfg.Now(), nil); err != nil {
-			return err
-		}
-	}
-
-	if len(r.Added)+len(r.Changed)+len(r.Removed) == 0 {
-		return nil
-	}
-
-	sub := subject{name: globalName}
-	it := e.baseItem(set, sub, model.EvReload, e.cfg.Now())
-	it.Detail = reloadDetail(r)
-	return e.fire(set, sub, it, nil)
-}
-
-// closeGone ends, without a message, the trouble of every job id not in
-// known: the job was removed. nil known does nothing.
-func (e *Engine) closeGone(known []string) error {
-	if known == nil {
-		return nil
-	}
-
-	ds, err := e.cfg.Store.Disturbances()
-	if err != nil {
-		return err
-	}
-
-	for _, d := range ds {
-		if d.Job == KeyGlobal || d.Job == KeyRepo || slices.Contains(known, jobOfKey(d.Job)) {
-			continue
-		}
-		if err := e.cfg.Store.CloseDisturbance(d.Job); err != nil {
-			return err
-		}
-		// Ack and mute-until-recovery go with the job; a mute for a
-		// period and the pause stay (ResetFlags leaves them).
-		if err := e.endFlags(jobOfKey(d.Job)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func reloadDetail(r Reload) string {
-	var parts []string
-	for _, g := range []struct {
-		sign string
-		ids  []string
-	}{{"+", r.Added}, {"~", r.Changed}, {"-", r.Removed}} {
-		for _, id := range g.ids {
-			parts = append(parts, g.sign+id)
-		}
-	}
-	return strings.Join(parts, " ")
-}
-
 // okRun handles an ok run: recover, change, success, slow.
 func (e *Engine) okRun(set model.Set, sub subject, run model.Run) error {
 	now := e.cfg.Now()
@@ -382,7 +264,7 @@ func (e *Engine) okRun(set model.Set, sub subject, run model.Run) error {
 		}
 
 		it := e.baseItem(set, sub, ev, endOf(run, now))
-		e.fillRun(&it, rule, run, now)
+		e.fillRun(set, &it, rule, run, now)
 		if e.muted(flags, ev, now) {
 			continue
 		}
@@ -458,7 +340,7 @@ func (e *Engine) recoverOf(set model.Set, sub subject, now time.Time, run *model
 // firstOf picks the first event, in the given order, the rule listens to.
 func firstOf(r model.Rule, evs []model.Event) (model.Event, bool) {
 	for _, ev := range evs {
-		if hasEvent(r, ev) {
+		if r.Hears(ev) {
 			return ev, true
 		}
 	}
@@ -484,13 +366,13 @@ func (e *Engine) fire(set model.Set, sub subject, it item, run *model.Run) error
 	}
 
 	for _, rule := range rulesOf(set, sub.job) {
-		if !hasEvent(rule, it.Event) {
+		if !rule.Hears(it.Event) {
 			continue
 		}
 
 		ri := it
 		if run != nil {
-			e.fillRun(&ri, rule, *run, now)
+			e.fillRun(set, &ri, rule, *run, now)
 		}
 		if err := e.deliver(set, sub, rule, ri, now); err != nil {
 			return err
@@ -534,7 +416,7 @@ func (e *Engine) disturb(set model.Set, sub subject, ev model.Event, run *model.
 	}
 	if d != nil && d.Event != ev && (oneShot || d.Event == model.EvMissed || d.Event == model.EvInvalid) {
 		for i, r := range rulesOf(set, sub.job) {
-			if hasEvent(r, ev) {
+			if r.Hears(ev) {
 				delete(d.Sent, i)
 			}
 		}
@@ -570,33 +452,25 @@ func (e *Engine) disturb(set model.Set, sub subject, ev model.Event, run *model.
 
 func (e *Engine) firstMessages(set model.Set, sub subject, d *Disturbance, run *model.Run, now time.Time) error {
 	for i, rule := range rulesOf(set, sub.job) {
-		if !hasEvent(rule, d.Event) {
+		if !rule.Hears(d.Event) {
 			continue
 		}
 		if _, spoke := d.Sent[i]; spoke {
 			continue
 		}
-		if d.Streak < threshold(rule, d.Event) {
+		if d.Streak < rule.Threshold(d.Event) {
 			continue
 		}
 
 		it := e.baseItem(set, sub, d.Event, endOf(*run, now))
 		it.Detail, it.Streak, it.Since = d.Detail, d.Streak, d.Since
-		e.fillRun(&it, rule, *run, now)
+		e.fillRun(set, &it, rule, *run, now)
 		if err := e.deliver(set, sub, rule, it, now); err != nil {
 			return err
 		}
 		d.Sent[i] = now
 	}
 	return nil
-}
-
-// threshold: after counts slots, so it only holds back fail and timeout.
-func threshold(r model.Rule, ev model.Event) int {
-	if ev != model.EvFail && ev != model.EvTimeout {
-		return 1
-	}
-	return max(r.After, 1)
 }
 
 // Remind queues reminders for open disturbances. Tick calls it.
@@ -634,7 +508,7 @@ func (e *Engine) remindOne(set model.Set, d Disturbance, now time.Time) error {
 	changed := false
 	for i, rule := range rulesOf(set, sub.job) {
 		last, spoke := d.Sent[i]
-		if !spoke || rule.Remind <= 0 || !hasEvent(rule, d.Event) {
+		if !spoke || rule.Remind <= 0 || !rule.Hears(d.Event) {
 			continue
 		}
 		if now.Before(last.Add(rule.Remind)) {

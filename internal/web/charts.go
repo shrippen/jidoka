@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -40,6 +41,8 @@ const (
 	planNowTop    = 12
 	planAxisPad   = 6
 	planNameDrop  = 2
+	planNameLine  = 13 // from one line of a long name to the next
+	planNameCols  = 26 // letters of a name line that fit left of planLeft
 	planStateDrop = 12
 )
 
@@ -65,8 +68,7 @@ type planMark struct {
 // planLane is one job's row.
 type planLane struct {
 	Y         px
-	Name      string
-	NameY     px
+	Name      []planLine
 	StateY    px
 	Href      string
 	StateWord string
@@ -74,6 +76,12 @@ type planLane struct {
 	PausedX   px
 	Marks     []planMark
 	Notes     []planNote
+}
+
+// planLine is one line of a job's name.
+type planLine struct {
+	Text string
+	Y    px
 }
 
 // planNote is a word drawn on a lane, like "overdue".
@@ -112,7 +120,12 @@ type planView struct {
 func (u ui) plan(tt status.Timetable) planView {
 	end := tt.Day.AddDate(0, 0, 1)
 	span := end.Sub(tt.Day)
-	height := planTop + planRow*len(tt.Lanes) + planBottom
+	names := make([][]string, len(tt.Lanes))
+	height := planTop + planBottom
+	for i, l := range tt.Lanes {
+		names[i] = wrap(l.Name, planNameCols)
+		height += laneHeight(names[i])
+	}
 
 	x := func(t time.Time) px {
 		f := float64(t.Sub(tt.Day)) / float64(span)
@@ -131,8 +144,11 @@ func (u ui) plan(tt status.Timetable) planView {
 		v.Hours = append(v.Hours, planHour{X: x(t), Label: fmt.Sprintf("%02d:00", h)})
 	}
 
+	top := planTop
 	for i, l := range tt.Lanes {
-		v.Lanes = append(v.Lanes, u.lane(tt, l, i, end, x))
+		h := laneHeight(names[i])
+		v.Lanes = append(v.Lanes, u.lane(tt, l, names[i], px(top)+px(h)/2, end, x))
+		top += h
 	}
 
 	if !tt.Now.Before(tt.Day) && tt.Now.Before(end) {
@@ -144,10 +160,54 @@ func (u ui) plan(tt status.Timetable) planView {
 	return v
 }
 
-func (u ui) lane(tt status.Timetable, l status.Lane, i int, end time.Time, x func(time.Time) px) planLane {
-	y := px(planTop + i*planRow + planRow/2)
+// laneHeight is planRow, and more for a name of several lines.
+func laneHeight(name []string) int {
+	return planRow + (len(name)-1)*planNameLine
+}
+
+// nameLines puts the lines of a name and the state word below them around y.
+//
+//	Immich albums from
+//	shoot folders       ──── y
+//	ok
+func nameLines(name []string, y px) (lines []planLine, stateY px) {
+	first := y - px(len(name)-1)*planNameLine/2 - planNameDrop
+	for i, text := range name {
+		lines = append(lines, planLine{Text: text, Y: first + px(i*planNameLine)})
+	}
+
+	return lines, lines[len(lines)-1].Y + planNameDrop + planStateDrop
+}
+
+// namePart is a word up to its space or a piece of one up to its hyphen.
+var namePart = regexp.MustCompile(`[^ -]*[ -]|[^ -]+`)
+
+// wrap breaks text after spaces and hyphens into lines of at most cols
+// letters; a longer piece is cut. The lines joined are text again, so a
+// line may end in a space beyond cols. It returns at least one line.
+func wrap(text string, cols int) []string {
+	var lines []string
+	var line []rune
+	for _, part := range namePart.FindAllString(strings.Join(strings.Fields(text), " "), -1) {
+		p, width := []rune(part), len([]rune(strings.TrimSuffix(part, " ")))
+		if len(line) > 0 && len(line)+width > cols {
+			lines, line = append(lines, string(line)), nil
+		}
+
+		for ; width > cols; width -= cols {
+			lines, p = append(lines, string(p[:cols])), p[cols:]
+		}
+		line = append(line, p...)
+	}
+
+	return append(lines, string(line))
+}
+
+// lane draws job l around the height y; name holds its name in lines.
+func (u ui) lane(tt status.Timetable, l status.Lane, name []string, y px, end time.Time, x func(time.Time) px) planLane {
+	lines, stateY := nameLines(name, y)
 	out := planLane{
-		Y: y, Name: l.Name, NameY: y - planNameDrop, StateY: y + planStateDrop,
+		Y: y, Name: lines, StateY: stateY,
 		Href: "/jobs/" + l.ID, Marks: []planMark{}, Notes: []planNote{},
 		StateWord: u.word("state.", string(l.State)),
 	}

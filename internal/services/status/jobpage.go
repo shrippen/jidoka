@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"jidoka/internal/conf"
 	"jidoka/internal/crypto"
 	"jidoka/internal/db"
 	"jidoka/internal/model"
@@ -20,8 +21,6 @@ const (
 	RulesJob     RulesFrom = "job"     // [[notify]] in job.toml
 	RulesProfile RulesFrom = "profile" // notify_profile, or "standard"
 )
-
-const defaultProfile = "standard"
 
 // Rules are the effective notification rules of a job (M11). The index in
 // List is the one the test-message action takes.
@@ -89,9 +88,8 @@ func (s *Service) Job(id string, pg Page) (JobPage, error) {
 	}
 
 	p := JobPage{}
-	_, bad := invalid[id]
 	switch {
-	case set.Jobs[id] != nil || bad:
+	case set.Knows(id):
 		p.Tile = s.tileOf(set, invalid, id, &d, now)
 	case len(d.recent[id]) > 0:
 		p.Removed = true
@@ -160,17 +158,15 @@ func durations(ticks []Tick) []Duration {
 	return out
 }
 
-// rulesOf: the job's own rules replace the profile, never merge (M4).
+// rulesOf is the rules in force with where they come from (M11).
 func rulesOf(set model.Set, job *model.Job) Rules {
-	if job.Rules != nil {
-		return Rules{From: RulesJob, File: job.File, List: job.Rules}
+	list, profile := conf.RulesOf(set.Settings, job)
+	r := Rules{From: RulesProfile, File: job.File, Profile: profile, List: list}
+	if profile == "" {
+		r.From = RulesJob
 	}
 
-	name := job.Profile
-	if name == "" {
-		name = defaultProfile
-	}
-	return Rules{From: RulesProfile, File: job.File, Profile: name, List: set.Settings.Profiles[name]}
+	return r
 }
 
 // namedSecrets lists the job's secrets with their presence.
@@ -228,8 +224,15 @@ type RunPage struct {
 	Deliveries []model.Delivery
 }
 
-// Run returns one run with its output, its neighbours and deliveries.
+// Run returns one run with its output (of a running one: so far), its neighbours and deliveries.
 func (s *Service) Run(id int64) (RunPage, error) {
+	// Before the state: a run that ends in between is read as ended, with
+	// its stored output.
+	var live string
+	if s.d.Runs != nil {
+		live, _ = s.d.Runs.Live(id)
+	}
+
 	var p RunPage
 	err := db.WithRead(s.d.DB, func(tx *sql.Tx) error {
 		var err error
@@ -247,6 +250,10 @@ func (s *Service) Run(id int64) (RunPage, error) {
 	}
 	if err != nil {
 		return RunPage{}, err
+	}
+
+	if p.Run.State == model.RunRunning {
+		p.Run.Output = live
 	}
 
 	p.Name = p.Run.Job

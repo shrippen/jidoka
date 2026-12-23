@@ -3,6 +3,7 @@ package proc
 import (
 	"bytes"
 	"fmt"
+	"sync"
 )
 
 // headTail keeps the first and the last bytes of a stream, so a chatty
@@ -67,4 +68,31 @@ func (b *headTail) String() string {
 	}
 
 	return fmt.Sprintf("%s%s… %d bytes cut …\n%s", head, sep, cut, tail)
+}
+
+// Live is a Spec.Live that can be read while the script writes, cut like
+// Result.Output.
+type Live struct {
+	mu  sync.Mutex
+	buf *headTail
+}
+
+// NewLive returns an empty Live.
+func NewLive() *Live {
+	return &Live{buf: newHeadTail(defaultMaxOutput)}
+}
+
+func (l *Live) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return l.buf.Write(p)
+}
+
+// String is the output so far.
+func (l *Live) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return l.buf.String()
 }

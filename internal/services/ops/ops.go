@@ -1,11 +1,13 @@
 // Package ops holds the changes the owner makes on the pages that no other
-// service owns: acknowledge, mute, reload, cancel, renew a ping token (J9,
-// J20, M10, W3). Each one writes an audit entry with the actor (O11).
+// service owns: acknowledge, mute, reload, cancel, renew a ping token, run
+// now, dry run, pause, resume (J9, J20, J24, M10, W3). Each one writes an
+// audit entry with the actor (O11).
 //
 //	web action ──► ops ──► repos (flags, audit)  /  jobs.Reload  /  runs.Cancel  /  watch.Renew
+//	                  └──► plan (run, dry, pause, resume)
 //
-// Pause, resume and start live in plan, secrets in secrets; they audit
-// themselves.
+// The planner audits its own actions, under its lock; secrets live in
+// secrets and audit themselves.
 package ops
 
 import (
@@ -16,6 +18,7 @@ import (
 	"jidoka/internal/db"
 	"jidoka/internal/repos"
 	"jidoka/internal/services/jobs"
+	"jidoka/internal/services/plan"
 	"jidoka/internal/services/runs"
 	"jidoka/internal/services/watch"
 )
@@ -68,6 +71,7 @@ type Deps struct {
 	Jobs  *jobs.Service
 	Runs  *runs.Service
 	Watch *watch.Watch
+	Plan  *plan.Planner
 	// Now defaults to time.Now.
 	Now func() time.Time
 }
@@ -85,26 +89,11 @@ func New(d Deps) *Service {
 	return &Service{d: d}
 }
 
-// known: flags may hang on a loaded job or on one that failed to load
-// (an invalid job is acknowledged like any other disturbance).
-func (s *Service) known(id string) bool {
-	set := s.d.Jobs.Current()
-	if _, ok := set.Jobs[id]; ok {
-		return true
-	}
-
-	for _, e := range set.Invalid {
-		if e.Job == id {
-			return true
-		}
-	}
-	return false
-}
-
 // Ack acknowledges the disturbance of job: no reminders until it
-// recovers (M10).
+// recovers (M10). Like mute it takes invalid jobs too: they are disturbed
+// like any other.
 func (s *Service) Ack(id, actor string) error {
-	if !s.known(id) {
+	if !s.d.Jobs.Current().Knows(id) {
 		return ErrUnknownJob
 	}
 
@@ -119,7 +108,7 @@ func (s *Service) Ack(id, actor string) error {
 
 // Mute silences the messages of job for span (M10).
 func (s *Service) Mute(id string, span MuteSpan, actor string) error {
-	if !s.known(id) {
+	if !s.d.Jobs.Current().Knows(id) {
 		return ErrUnknownJob
 	}
 
@@ -147,7 +136,7 @@ func (s *Service) Mute(id string, span MuteSpan, actor string) error {
 
 // Unmute ends a mute.
 func (s *Service) Unmute(id, actor string) error {
-	if !s.known(id) {
+	if !s.d.Jobs.Current().Knows(id) {
 		return ErrUnknownJob
 	}
 
@@ -194,3 +183,15 @@ func (s *Service) Renew(id, actor string) error {
 	}
 	return repos.AddAudit(s.d.DB, actor, actionRenew, id, s.d.Now())
 }
+
+// RunNow starts the job by hand (J9). Errors are the planner's (plan.Err…).
+func (s *Service) RunNow(id, actor string) error { return s.d.Plan.RunNow(id, actor) }
+
+// DryRun starts the job as a dry run (J24).
+func (s *Service) DryRun(id, actor string) error { return s.d.Plan.DryRun(id, actor) }
+
+// Pause stops the job from firing (J9).
+func (s *Service) Pause(id, actor string) error { return s.d.Plan.Pause(id, actor) }
+
+// Resume lets a paused job fire again.
+func (s *Service) Resume(id, actor string) error { return s.d.Plan.Resume(id, actor) }

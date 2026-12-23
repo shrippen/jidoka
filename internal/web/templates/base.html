@@ -17,12 +17,16 @@
   <meta name="htmx-config" content='{"includeIndicatorStyles":false}'>
   {{/* Synchronous: the theme and the html classes are set before the first paint. */}}
   <script src="{{asset "jidoka.js"}}"></script>
+  <script src="{{asset "confirm.js"}}"></script>
+  <script type="module" src="{{asset "board.js"}}"></script>
   <script src="{{asset "vendor/kante/shrippen.js"}}"></script>
   <script src="{{asset "vendor/htmx/htmx.min.js"}}" defer></script>
 </head>
 <body>
   {{template "header" .}}
+  {{with .Notice}}{{template "notice" .}}{{end}}
   {{template "main" .}}
+  {{if .Who}}{{template "confirm"}}{{end}}
 </body>
 </html>
 
@@ -52,6 +56,26 @@
     {{end}}
   </div>
 </header>
+{{end}}
+
+{{/* Asked before a form with data-confirm is sent; confirm.js fills in the
+     question and the name of the action. */}}
+{{define "confirm"}}
+<dialog class="dialog is-danger" id="confirm" aria-labelledby="confirm-question">
+  <p id="confirm-question"></p>
+  <form class="dialog-actions" method="dialog">
+    <button class="btn btn-outline" value="cancel" autofocus>{{t "confirm.cancel"}}</button>
+    <button class="btn btn-danger" value="ok"></button>
+  </form>
+</dialog>
+{{end}}
+
+{{/* How a test message went, shown once. */}}
+{{define "notice"}}
+<div class="notice-bar">
+  {{if .Failed}}<p class="callout callout-danger" role="alert"><strong>✕ {{t "notice.test_failed" "reason" .Reason}}</strong></p>
+  {{else}}<p class="callout callout-ok" role="status"><strong>✓ {{t "notice.test_sent"}}</strong></p>{{end}}
+</div>
 {{end}}
 
 {{/* A state in colour, sign and word (Kante .pill). */}}

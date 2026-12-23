@@ -95,6 +95,26 @@ func TestPagesEnglish(t *testing.T) {
 	}
 }
 
+// Jidoka's own reasons follow the reader's language, on the run page and
+// on the board.
+func TestRunErrorInReadersLanguage(t *testing.T) {
+	b := newBackend(t, "")
+	s := b.signedIn()
+	if err := b.plan.RunNow("hello", "test"); err != nil {
+		t.Fatal(err)
+	}
+	b.waitDone("hello", 0)
+
+	for lang, want := range map[string]string{"en": "Secret missing: TOKEN", "de": "Geheimnis fehlt: TOKEN"} {
+		for _, path := range []string{"/runs/" + itoa(b.lastID("hello")), "/"} {
+			body := do(b.srv, "GET", path, nil, s.cookies, map[string]string{"Accept-Language": lang}).Body.String()
+			if !strings.Contains(body, want) {
+				t.Errorf("%s in %s lacks %q", path, lang, want)
+			}
+		}
+	}
+}
+
 func TestNoSecretValueOnPages(t *testing.T) {
 	b, s := seeded(t)
 	for _, path := range []string{"/secrets", "/", "/jobs/hello", "/channels"} {

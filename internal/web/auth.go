@@ -20,6 +20,7 @@ const (
 	maxFormBytes  = 1 << 20
 	loginPath     = "/login"
 	homePath      = "/"
+	nextQuery     = "?next="
 )
 
 // session is the logged-in request: who, the cookie's token (for CSRF)
@@ -113,11 +114,20 @@ func (s *Server) sessionOf(r *http.Request) *session {
 	return &session{Who: who, Token: c.Value, Locale: localeOf(r)}
 }
 
+// formMemory is how much of an upload form stays in memory.
+const formMemory = 1 << 20
+
 // csrfOK reads the submitted token from the header or the form.
 func (s *Server) csrfOK(r *http.Request, sess *session) bool {
 	submitted := r.Header.Get(csrfHeader)
 	if submitted == "" {
+		// Half a form must not be stored.
 		if err := r.ParseForm(); err != nil {
+			return false
+		}
+		// An upload form comes as multipart.
+		err := r.ParseMultipartForm(formMemory)
+		if err != nil && !errors.Is(err, http.ErrNotMultipart) {
 			return false
 		}
 		submitted = r.PostForm.Get(csrfField)
@@ -127,17 +137,34 @@ func (s *Server) csrfOK(r *http.Request, sess *session) bool {
 
 // toLogin sends a browser to the login page and back to where it was.
 func (s *Server) toLogin(w http.ResponseWriter, r *http.Request) {
-	target := loginPath
-	if r.Method == http.MethodGet {
-		target += "?next=" + url.QueryEscape(r.URL.RequestURI())
-	}
-
 	// htmx follows a redirect inside the fragment; it wants a full page load.
-	if r.Header.Get("HX-Request") != "" {
-		w.Header().Set("HX-Redirect", target)
+	if r.Header.Get(hxRequest) != "" {
+		w.Header().Set(hxRedirect, loginPath+nextQuery+url.QueryEscape(pollingPage(r)))
 		return
 	}
+
+	target := loginPath
+	if r.Method == http.MethodGet {
+		target += nextQuery + url.QueryEscape(r.URL.RequestURI())
+	}
 	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+// pollingPage is the local page an htmx request came from. The request's own
+// address is a fragment without the frame:
+//
+//	GET /board/tiles, HX-Current-URL: https://jidoka/#tag=a  ->  /#tag=a
+func pollingPage(r *http.Request) string {
+	u, err := url.Parse(r.Header.Get(hxCurrentURL))
+	if err != nil {
+		return homePath
+	}
+
+	page := u.RequestURI()
+	if u.Fragment != "" {
+		page += "#" + u.EscapedFragment()
+	}
+	return safeNext(page)
 }
 
 // api runs h for a request with a Bearer token that holds need (Z2). No

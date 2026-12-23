@@ -144,3 +144,43 @@ func TestMigrationKeepsSettings(t *testing.T) {
 		t.Errorf("old key left: %d %v", n, err)
 	}
 }
+
+// Migration 0006: the German reasons of older runs become catalog keys.
+func TestMigrationKeysRunErrors(t *testing.T) {
+	d, _ := open(t)
+	for _, q := range []string{
+		"ALTER TABLE runs DROP COLUMN error_key",
+		"ALTER TABLE runs DROP COLUMN error_names",
+		"DELETE FROM schema_migrations WHERE name = '0006_run_error_key.sql'",
+	} {
+		if _, err := d.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	want := map[string][3]string{
+		"MASTER_KEY fehlt":      {"MASTER_KEY is missing.", "run_error.no_key", ""},
+		"Geheimnis fehlt: A, B": {"Secret missing: A, B", "run_error.secret", "A, B"},
+		"skip.running":          {"The previous run was still running.", "run_error.running", ""},
+		"skip.queue":            {"Waited too long for a free place.", "run_error.queue", ""},
+		"exec format error":     {"exec format error", "", ""},
+		"":                      {"", "", ""},
+	}
+	for old := range want {
+		if _, err := d.Exec(`INSERT INTO runs (job, trigger, state, slot, started_at, error)
+			VALUES (?, 'schedule', 'fail', '', '', ?)`, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrate(d); err != nil {
+		t.Fatal(err)
+	}
+
+	for old, w := range want {
+		var got [3]string
+		row := d.QueryRow("SELECT error, error_key, error_names FROM runs WHERE job = ?", old)
+		if err := row.Scan(&got[0], &got[1], &got[2]); err != nil || got != w {
+			t.Errorf("%q became %q, %v; want %q", old, got, err, w)
+		}
+	}
+}

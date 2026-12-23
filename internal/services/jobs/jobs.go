@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"jidoka/internal/conf"
@@ -23,6 +24,9 @@ import (
 	"jidoka/internal/model"
 	"jidoka/internal/repos"
 )
+
+// RetryEvery is how often a failed fetch of the jobs repo is tried again (J1).
+const RetryEvery = 5 * time.Minute
 
 // Diff says what a reload changed, by job id.
 type Diff struct {
@@ -55,6 +59,10 @@ type Service struct {
 	loadMu  sync.Mutex
 	fetch   Fetcher
 	baseURL string
+
+	// Retry of a failed fetch: when it was last tried; one at a time.
+	retryAt  time.Time
+	retrying atomic.Bool
 }
 
 // New returns a Service for the jobs folder dir. Call Load before use.
@@ -134,6 +142,36 @@ func (s *Service) reload(f fetchMode) (Diff, error) {
 	}
 
 	return diff, nil
+}
+
+// Retry reloads every RetryEvery while the last fetch of the jobs repo
+// failed (J1). It goes the way of the button: Reload, then the OnReload
+// hooks. Call it on every tick. A fetch can take long, so call it in its
+// own goroutine; a call during a retry does nothing.
+func (s *Service) Retry(now time.Time) error {
+	if !s.retrying.CompareAndSwap(false, true) {
+		return nil
+	}
+	defer s.retrying.Store(false)
+
+	if s.Current().RepoErr == nil {
+		s.retryAt = time.Time{}
+		return nil
+	}
+
+	// The first failure starts the clock; it was tried just before.
+	if s.retryAt.IsZero() {
+		s.retryAt = now
+		return nil
+	}
+	if now.Sub(s.retryAt) < RetryEvery {
+		return nil
+	}
+
+	s.retryAt = now
+	_, err := s.Reload()
+
+	return err
 }
 
 // fetchMode says whether a load first brings the checkout up to date.

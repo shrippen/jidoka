@@ -1,8 +1,12 @@
 {{/* One run (O4): output, facts, the messages it caused. */}}
 {{define "title"}}{{t "run.title" "id" .Data.Run.ID}}{{end}}
-{{define "main"}}
+{{define "main"}}{{template "runlive" .}}{{end}}
+
+{{/* All of <main> is swapped every 5 s while the run goes; the last answer
+     has no trigger, so the poll stops. */}}
+{{define "runlive"}}
 {{with .Data}}
-<main>
+<main id="run-live"{{if eq .Run.State "running"}} hx-get="/runs/{{.Run.ID}}/live" hx-trigger="every 5s" hx-swap="outerHTML"{{end}}>
   <nav class="crumbs" aria-label="{{t "nav.crumbs"}}"><a href="/">{{t "nav.board"}}</a><a href="/jobs/{{.Run.Job}}">{{.Name}}</a><span aria-current="page">{{t "run.title" "id" .Run.ID}}</span></nav>
 
   <div class="page-head head-line">
@@ -16,7 +20,7 @@
     {{if .Newer}}<a class="btn btn-outline btn-sm" href="/runs/{{.Newer}}">{{t "run.newer"}} →</a>{{end}}
     {{if eq .Run.State "running"}}
     <form method="post" action="/runs/{{.Run.ID}}/cancel">{{template "csrf" $.CSRF}}
-      <button class="btn btn-danger btn-sm" type="submit">{{t "action.cancel"}}</button></form>
+      <button class="btn btn-danger btn-sm" type="submit" id="cancel-run">{{t "action.cancel"}}</button></form>
     {{end}}
   </div>
 
@@ -24,7 +28,7 @@
     <div class="detail-main">
       <section class="detail-block">
         <h2 class="h-label">{{t "run.output"}}</h2>
-        {{if .Run.Output}}<pre class="codeblock">{{.Run.Output}}</pre>{{else}}<p class="muted">{{t "run.no_output"}}</p>{{end}}
+        {{if .Run.Output}}<pre class="codeblock">{{.Run.Output}}</pre>{{else if eq .Run.State "running"}}<p class="muted">{{t "run.no_output_yet"}}</p>{{else}}<p class="muted">{{t "run.no_output"}}</p>{{end}}
         <p class="small muted">{{t "run.redacted"}}</p>
       </section>
     </div>
@@ -39,7 +43,7 @@
           <dt>{{t "run.trigger"}}</dt><dd>{{t (print "trigger." .Run.Trigger)}}</dd>
           <dt>{{t "run.attempt"}}</dt><dd>{{.Run.Attempt}}</dd>
           {{if .Run.Summary}}<dt>{{t "run.summary"}}</dt><dd>{{.Run.Summary}}</dd>{{end}}
-          {{if .Run.Error}}<dt>{{t "run.error"}}</dt><dd class="error">{{.Run.Error}}</dd>{{end}}
+          {{if .Run.Error.Text}}<dt>{{t "run.error"}}</dt><dd class="error">{{runErr .Run.Error}}</dd>{{end}}
           {{if .Run.Commit}}<dt>{{t "run.commit"}}</dt><dd class="mono">{{.Run.Commit}}</dd>{{end}}
         </dl>
       </section>

@@ -1,16 +1,22 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"jidoka/internal/crypto"
 	"jidoka/internal/model"
+	"jidoka/internal/repos"
 	"jidoka/internal/services/alerts"
+	"jidoka/internal/services/jobs"
+	"jidoka/internal/services/watch"
 )
 
 // The first start writes the salt next to the database; without it every
@@ -92,7 +98,7 @@ func (f *fakeRepo) Sync(context.Context) error {
 	return errors.New("gitea down")
 }
 
-// J1: a failed fetch is tried again every repoRetry and the success
+// J1: a failed fetch is tried again every RetryEvery and the success
 // closes the disturbance; a healthy repo is not fetched in between.
 func TestRepoRetryClosesDisturbance(t *testing.T) {
 	t.Setenv(envData, t.TempDir())
@@ -120,19 +126,19 @@ func TestRepoRetryClosesDisturbance(t *testing.T) {
 	}
 
 	t0 := time.Now()
-	a.retryRepo(t0)
-	a.retryRepo(t0.Add(repoRetry - time.Second))
+	a.jobs.Retry(t0)
+	a.jobs.Retry(t0.Add(jobs.RetryEvery - time.Second))
 	if repo.calls != 1 {
 		t.Fatalf("retried too early: %d", repo.calls)
 	}
 
-	a.retryRepo(t0.Add(repoRetry))
+	a.jobs.Retry(t0.Add(jobs.RetryEvery))
 	if repo.calls != 2 || a.jobs.Current().RepoErr == nil {
 		t.Fatalf("calls %d, RepoErr %v", repo.calls, a.jobs.Current().RepoErr)
 	}
 
 	repo.ok = true
-	a.retryRepo(t0.Add(2 * repoRetry))
+	a.jobs.Retry(t0.Add(2 * jobs.RetryEvery))
 	if repo.calls != 3 || a.jobs.Current().RepoErr != nil {
 		t.Fatalf("calls %d, RepoErr %v", repo.calls, a.jobs.Current().RepoErr)
 	}
@@ -141,8 +147,8 @@ func TestRepoRetryClosesDisturbance(t *testing.T) {
 	}
 
 	// Healthy: no more fetching.
-	a.retryRepo(t0.Add(10 * repoRetry))
-	a.retryRepo(t0.Add(20 * repoRetry))
+	a.jobs.Retry(t0.Add(10 * jobs.RetryEvery))
+	a.jobs.Retry(t0.Add(20 * jobs.RetryEvery))
 	if repo.calls != 3 {
 		t.Errorf("fetched while healthy: %d", repo.calls)
 	}
@@ -294,5 +300,68 @@ func TestRunLocalWithoutSettings(t *testing.T) {
 
 	if code := runLocal([]string{dir, "a"}); code != exitOK {
 		t.Errorf("exit %d", code)
+	}
+}
+
+// A ping body is masked with every secret that can be read; one that cannot
+// is logged, not passed over in silence (J7).
+func TestPingMaskReadErrorLogged(t *testing.T) {
+	jobsDir := t.TempDir()
+	t.Setenv(envData, t.TempDir())
+	t.Setenv(envJobs, jobsDir)
+	t.Setenv(envKey, "test-master-key")
+	t.Cleanup(func() { crypto.Init(nil) })
+
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	if err := os.MkdirAll(filepath.Join(jobsDir, "borg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(jobsDir, "borg", "watch.toml"), []byte("period = \"1h\"\ngrace = \"5m\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	a, err := build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.db.Close()
+	if err := a.start(); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{"A_BROKEN", "GOOD"} {
+		if err := a.secrets.Set(name, "value-of-"+name, "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.db.Exec("UPDATE secrets SET value_enc = x'00' WHERE name = 'A_BROKEN'"); err != nil {
+		t.Fatal(err)
+	}
+
+	token, err := a.watch.Token("borg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.watch.Ping(token, watch.PingFail, "login value-of-GOOD failed", "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+
+	latest, err := repos.LatestRuns(a.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := repos.GetRun(a.db, latest["borg"].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.Output != "login *** failed" {
+		t.Errorf("output = %q", run.Output)
+	}
+	if text := logs.String(); !strings.Contains(text, "A_BROKEN") || strings.Contains(text, "value-of-") {
+		t.Errorf("log = %q", text)
 	}
 }

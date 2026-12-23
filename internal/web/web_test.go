@@ -219,6 +219,25 @@ func TestPagesNeedLogin(t *testing.T) {
 	}
 }
 
+// A poll fetches a fragment; after the login the browser must land on the
+// page that polled, not on the bare fragment.
+func TestPollReturnsToItsPage(t *testing.T) {
+	e := newEnv(t)
+	for name, c := range map[string]struct{ current, want string }{
+		"board":        {"https://jidoka.test/", "/login?next=%2F"},
+		"page+filter":  {"https://jidoka.test/plan?day=1#tag=a", "/login?next=%2Fplan%3Fday%3D1%23tag%3Da"},
+		"no header":    {"", "/login?next=%2F"},
+		"not a url":    {"://", "/login?next=%2F"},
+		"foreign path": {"https://jidoka.test//evil.test", "/login?next=%2F"},
+	} {
+		w := do(e.srv, "GET", "/board/tiles", nil, nil,
+			map[string]string{"HX-Request": "true", "HX-Current-URL": c.current})
+		if got := w.Header().Get("HX-Redirect"); got != c.want {
+			t.Errorf("%s: HX-Redirect = %q, want %q", name, got, c.want)
+		}
+	}
+}
+
 func TestNextStaysLocal(t *testing.T) {
 	for next, want := range map[string]string{
 		"/access":      "/access",

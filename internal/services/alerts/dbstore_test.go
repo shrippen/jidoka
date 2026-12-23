@@ -135,7 +135,7 @@ func TestEngineOnDBStore(t *testing.T) {
 	h.eng = h.newEngine()
 	j := h.job("a", nil)
 
-	h.done(j, model.RunFail, day(1), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(1), nil)
 	h.tick()
 	h.wantApprise(1)
 
@@ -146,12 +146,12 @@ func TestEngineOnDBStore(t *testing.T) {
 	// Restart: a new engine on the same store sends nothing again.
 	h.eng = h.newEngine()
 	h.advance(time.Hour)
-	h.done(j, model.RunFail, day(2), AttemptFinal, nil)
+	h.done(j, model.RunFail, day(2), nil)
 	h.advance(time.Second)
 	h.wantApprise(1)
 
 	h.advance(time.Hour)
-	h.done(j, model.RunOK, day(3), AttemptFinal, nil)
+	h.done(j, model.RunOK, day(3), nil)
 	h.advance(time.Second)
 	h.wantApprise(2)
 	if d, _ := h.db.Disturbance("a"); d != nil {

@@ -48,12 +48,18 @@ const (
 // ErrNotFound means no such job or run.
 var ErrNotFound = errors.New("status: not found")
 
+// Liver has the output of a running run so far, like runs.Service.
+type Liver interface {
+	Live(runID int64) (string, bool)
+}
+
 // Deps wires the service. DB and Jobs are required; the others may be nil
 // (the matching fields stay empty).
 type Deps struct {
 	DB      *sql.DB
 	Jobs    *jobs.Service
 	Plan    *plan.Planner
+	Runs    Liver // nil: no output of running runs
 	Watch   *watch.Watch
 	Alerts  *alerts.Engine
 	Secrets *secrets.Service
@@ -153,14 +159,9 @@ func (s *Service) Removed() ([]Removed, error) {
 	}
 
 	set := s.d.Jobs.Current()
-	invalid := map[string]bool{}
-	for _, e := range set.Invalid {
-		invalid[e.Job] = true
-	}
-
 	out := []Removed{}
 	for _, j := range all {
-		if set.Jobs[j.Job] != nil || invalid[j.Job] {
+		if set.Knows(j.Job) {
 			continue
 		}
 		out = append(out, Removed{ID: j.Job, Runs: j.Count, Last: j.Last})

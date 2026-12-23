@@ -17,12 +17,11 @@ import (
 const settingsFile = "settings"
 
 const (
-	defaultZone     = "Europe/Berlin"
-	defaultKeepDays = 180
-	defaultKeepRuns = 500
-	defaultParallel = 2
-	defaultProfile  = StandardProfile
-	defaultRemind   = "24h"
+	defaultZone        = "Europe/Berlin"
+	defaultKeepDays    = 180
+	DefaultKeepRuns    = 500
+	DefaultMaxParallel = 2
+	defaultRemind      = "24h"
 )
 
 // StandardProfile is the profile every fallback goes through; it must exist.
@@ -30,17 +29,17 @@ const StandardProfile = "standard"
 
 // DraftApprise is the Apprise channel as written in the settings document.
 type DraftApprise struct {
-	URL  string            `toml:"url"`
-	Tags map[string]string `toml:"tags,omitempty"`
+	URL  string            `toml:"url" yaml:"url"`
+	Tags map[string]string `toml:"tags,omitempty" yaml:"tags,omitempty"`
 }
 
 // DraftMail is the mail channel as written in the settings document.
 type DraftMail struct {
-	SMTP     string   `toml:"smtp"`
-	Security string   `toml:"security,omitempty"` // "", "starttls" or "tls"
-	User     string   `toml:"user,omitempty"`
-	From     string   `toml:"from"`
-	To       []string `toml:"to,omitempty"`
+	SMTP     string   `toml:"smtp" yaml:"smtp"`
+	Security string   `toml:"security,omitempty" yaml:"security,omitempty"` // "", "starttls" or "tls"
+	User     string   `toml:"user,omitempty" yaml:"user,omitempty"`
+	From     string   `toml:"from" yaml:"from"`
+	To       []string `toml:"to,omitempty" yaml:"to,omitempty"`
 }
 
 // DraftRule is one rule of a profile as written in the settings document.
@@ -49,20 +48,20 @@ type DraftRule = rawRule
 // Draft is the settings document (TOML) in editable form: what the
 // settings page changes before CheckDraft turns it into model.Settings.
 type Draft struct {
-	Zone        string `toml:"zone,omitempty"`
-	Locale      string `toml:"locale,omitempty"`
-	Quiet       string `toml:"quiet,omitempty"`
-	Heartbeat   string `toml:"heartbeat,omitempty"`
-	MaxParallel *int   `toml:"max_parallel,omitempty"`
-	Keep        string `toml:"keep,omitempty"`
-	KeepRuns    *int   `toml:"keep_runs,omitempty"`
-	AndonURL    string `toml:"andon_url,omitempty"`
-	BaseURL     string `toml:"base_url,omitempty"`
+	Zone        string `toml:"zone,omitempty" yaml:"zone,omitempty"`
+	Locale      string `toml:"locale,omitempty" yaml:"locale,omitempty"`
+	Quiet       string `toml:"quiet,omitempty" yaml:"quiet,omitempty"`
+	Heartbeat   string `toml:"heartbeat,omitempty" yaml:"heartbeat,omitempty"`
+	MaxParallel *int   `toml:"max_parallel,omitempty" yaml:"max_parallel,omitempty"`
+	Keep        string `toml:"keep,omitempty" yaml:"keep,omitempty"`
+	KeepRuns    *int   `toml:"keep_runs,omitempty" yaml:"keep_runs,omitempty"`
+	AndonURL    string `toml:"andon_url,omitempty" yaml:"andon_url,omitempty"`
+	BaseURL     string `toml:"base_url,omitempty" yaml:"base_url,omitempty"`
 	Channels    struct {
-		Apprise *DraftApprise `toml:"apprise,omitempty"`
-		Mail    *DraftMail    `toml:"mail,omitempty"`
-	} `toml:"channels"`
-	Profiles map[string][]DraftRule `toml:"profiles,omitempty"`
+		Apprise *DraftApprise `toml:"apprise,omitempty" yaml:"apprise,omitempty"`
+		Mail    *DraftMail    `toml:"mail,omitempty" yaml:"mail,omitempty"`
+	} `toml:"channels" yaml:"channels"`
+	Profiles map[string][]DraftRule `toml:"profiles,omitempty" yaml:"profiles,omitempty"`
 }
 
 // defaults is what no stored settings leave.
@@ -75,9 +74,9 @@ func defaults() model.Settings {
 	return model.Settings{
 		Zone:        loc,
 		Locale:      string(i18n.DefaultLocale),
-		MaxParallel: defaultParallel,
+		MaxParallel: DefaultMaxParallel,
 		Keep:        defaultKeepDays * hoursPerDay * time.Hour,
-		KeepRuns:    defaultKeepRuns,
+		KeepRuns:    DefaultKeepRuns,
 	}
 }
 
@@ -136,7 +135,7 @@ func ParseSettings(src []byte) (model.Settings, *model.LoadError) {
 // standard profile every fallback goes through (B8).
 func DefaultDraft() Draft {
 	d := Draft{Profiles: map[string][]DraftRule{
-		defaultProfile: {{
+		StandardProfile: {{
 			On:       []string{"fail", "timeout", "missed", "invalid"},
 			Channels: []string{chApprise, chMail},
 			Remind:   defaultRemind,
@@ -215,8 +214,8 @@ func buildSettings(is *issues, raw Draft) model.Settings {
 
 	// Every fallback (a job without [[notify]], reload, invalid, a failed
 	// repo fetch) goes through the standard profile (B8).
-	if len(s.Profiles[defaultProfile]) == 0 {
-		is.at(profilesSect, anyIdx, defaultProfile, i18n.M("conf.no_standard"))
+	if len(s.Profiles[StandardProfile]) == 0 {
+		is.at(profilesSect, anyIdx, StandardProfile, i18n.M("conf.no_standard"))
 	}
 
 	return s

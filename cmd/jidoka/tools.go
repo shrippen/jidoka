@@ -127,8 +127,8 @@ func runLocal(args []string) int {
 	if run.Summary != "" {
 		fmt.Fprintf(os.Stderr, " · %s", run.Summary)
 	}
-	if run.Error != "" {
-		fmt.Fprintf(os.Stderr, " · %s", run.Error)
+	if run.Error.Text != "" {
+		fmt.Fprintf(os.Stderr, " · %s", run.Error.Text)
 	}
 	fmt.Fprintln(os.Stderr)
 

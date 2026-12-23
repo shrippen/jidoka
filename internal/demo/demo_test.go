@@ -400,7 +400,8 @@ func TestNoReminderDue(t *testing.T) {
 	}
 
 	for id, a := range alerts {
-		for i, rule := range rulesOf(f.set, f.set.Jobs[id]) {
+		rules, _ := conf.RulesOf(f.set.Settings, f.set.Jobs[id])
+		for i, rule := range rules {
 			sent, ok := a.Sent[i]
 			if ok && rule.Remind > 0 && f.now.Sub(sent) >= rule.Remind {
 				t.Errorf("%s: reminder %d is due", id, i)

@@ -85,6 +85,7 @@ func (u ui) funcs() template.FuncMap {
 		"quiet":    u.quiet,
 		"ruleText": u.ruleText,
 		"loadMsg":  u.loadMsg,
+		"runErr":   u.runErr,
 		"isRepo":   func(le model.LoadError) bool { return le.File == model.RepoFile },
 		"words":    u.words,
 		"jobKey":   jobKey,
@@ -103,6 +104,11 @@ func (u ui) loadMsg(le model.LoadError) string {
 		return le.Msg
 	}
 	return i18n.T(le.Key, u.locale, le.Params)
+}
+
+// runErr is Jidoka's reason for a failed or skipped run.
+func (u ui) runErr(e model.RunError) string {
+	return i18n.RunErrorText(e, u.locale)
 }
 
 // words is a cron expression in words ("daily at 06:00"); the form it
@@ -174,11 +180,13 @@ func dayIndex(t time.Time) int {
 
 // jobKey is Kante's data-state of a job's state.
 func jobKey(s model.JobState) string {
+	if s.Bad() {
+		return keyBad
+	}
+
 	switch s {
 	case model.JobOK:
 		return keyOK
-	case model.JobFail, model.JobTimeout, model.JobInvalid:
-		return keyBad
 	case model.JobMissed:
 		return keyWarn
 	case model.JobRunning:

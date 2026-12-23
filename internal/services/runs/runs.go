@@ -4,9 +4,9 @@
 //	                                  │
 //	                  state dir + TMPDIR + clean env (J16, J22)
 //	                                  │
-//	                     proc.Run (timeout, cancel)
+//	           proc.Run (timeout, cancel; masks, then cuts)
 //	                                  │
-//	      read summary/notify ─► mask ALL secrets ─► FinishRun ─► OnDone
+//	    read summary/notify, masked and cut ─► FinishRun ─► OnDone
 package runs
 
 import (
@@ -30,8 +30,8 @@ import (
 	"jidoka/internal/crypto"
 	"jidoka/internal/db"
 	"jidoka/internal/drivers/proc"
+	"jidoka/internal/i18n"
 	"jidoka/internal/model"
-	"jidoka/internal/redact"
 	"jidoka/internal/repos"
 	"jidoka/internal/services/secrets"
 )
@@ -54,8 +54,6 @@ const (
 	privMode = 0o700
 	// passMode: others may enter, not list (state/, home/, tmp/).
 	passMode = 0o711
-
-	msgNoMasterKey = "MASTER_KEY fehlt"
 )
 
 // Config is what the runs need from the process settings.
@@ -70,6 +68,13 @@ type Config struct {
 	CacheLimit int64
 }
 
+// activeRun is a run in progress: how to end it, and its masked output so
+// far. That stays in memory; only the end is stored.
+type activeRun struct {
+	cancel context.CancelFunc
+	out    *proc.Live
+}
+
 // Service runs jobs.
 type Service struct {
 	db  *sql.DB
@@ -77,7 +82,7 @@ type Service struct {
 	cfg Config
 
 	mu       sync.Mutex
-	active   map[int64]context.CancelFunc
+	active   map[int64]activeRun
 	busy     map[string]int           // job -> runs in progress
 	clearing map[string]chan struct{} // job -> cache deletion in progress
 	onStart  []func(*model.Job, model.Run)
@@ -86,7 +91,7 @@ type Service struct {
 
 // New returns a Service.
 func New(d *sql.DB, sec *secrets.Service, cfg Config) *Service {
-	return &Service{db: d, sec: sec, cfg: cfg, active: map[int64]context.CancelFunc{},
+	return &Service{db: d, sec: sec, cfg: cfg, active: map[int64]activeRun{},
 		busy: map[string]int{}, clearing: map[string]chan struct{}{}}
 }
 
@@ -141,22 +146,37 @@ func (s *Service) clearTmp() error {
 // Cancel aborts a running run (J9); false if it is not running here.
 func (s *Service) Cancel(runID int64) bool {
 	s.mu.Lock()
-	cancel, ok := s.active[runID]
+	a, ok := s.active[runID]
 	s.mu.Unlock()
 
 	if ok {
-		cancel()
+		a.cancel()
 	}
 
 	return ok
+}
+
+// Live is the masked output a running run has written so far; false if it
+// is not running here.
+func (s *Service) Live(runID int64) (string, bool) {
+	s.mu.Lock()
+	a, ok := s.active[runID]
+	s.mu.Unlock()
+
+	if !ok {
+		return "", false
+	}
+
+	// A read can end inside a character.
+	return strings.ToValidUTF8(a.out.String(), ""), true
 }
 
 // CancelAll aborts every running run, on container stop (J23).
 func (s *Service) CancelAll() {
 	s.mu.Lock()
 	all := make([]context.CancelFunc, 0, len(s.active))
-	for _, c := range s.active {
-		all = append(all, c)
+	for _, a := range s.active {
+		all = append(all, a.cancel)
 	}
 	s.mu.Unlock()
 
@@ -182,35 +202,32 @@ func (s *Service) Execute(ctx context.Context, job *model.Job, trig model.Trigge
 	if err != nil {
 		// Nothing stored: report it to the caller, not to the database.
 		slog.Error("run not stored", "job", job.ID, "err", err)
-		run.State, run.Error, run.Ended = model.RunFail, err.Error(), time.Now().UTC()
+		run.State, run.Error, run.Ended = model.RunFail, sysError(err), time.Now().UTC()
 		return run
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	out := proc.NewLive()
 	s.mu.Lock()
-	s.active[run.ID] = cancel
+	s.active[run.ID] = activeRun{cancel: cancel, out: out}
 	starts := append([]func(*model.Job, model.Run){}, s.onStart...)
 	s.mu.Unlock()
-
-	defer func() {
-		s.mu.Lock()
-		delete(s.active, run.ID)
-		s.mu.Unlock()
-	}()
 
 	for _, fn := range starts {
 		fn(job, run)
 	}
 
-	s.execute(ctx, job, &run)
+	s.execute(ctx, job, &run, out)
 
 	if err := db.WithTx(s.db, func(tx *sql.Tx) error { return repos.FinishRun(tx, run) }); err != nil {
 		slog.Error("run not finished", "job", job.ID, "run", run.ID, "err", err)
 	}
 
+	// Over before anyone hears of it: no hook can still cancel it.
 	s.mu.Lock()
+	delete(s.active, run.ID)
 	dones := append([]func(*model.Job, model.Run){}, s.onDone...)
 	s.mu.Unlock()
 	for _, fn := range dones {
@@ -220,27 +237,24 @@ func (s *Service) Execute(ctx context.Context, job *model.Job, trig model.Trigge
 	return run
 }
 
-// execute fills run with the outcome. Whatever happens, the texts are
-// masked on the way out.
-func (s *Service) execute(ctx context.Context, job *model.Job, run *model.Run) {
-	mask := s.masker()
+// execute fills run with the outcome. Every text is masked before it is
+// cut, so no piece of a secret stays (J7). out gets the output as it comes.
+func (s *Service) execute(ctx context.Context, job *model.Job, run *model.Run, out *proc.Live) {
+	mask := s.sec.Masker()
 	defer func() {
-		run.Output = mask.String(run.Output)
-		run.Summary = mask.String(run.Summary)
-		run.Message = mask.String(run.Message)
-		run.Error = mask.String(run.Error)
+		run.Error.Text = mask.String(run.Error.Text)
 		run.Ended = time.Now().UTC()
 	}()
 
-	sec, errMsg := s.resolve(job)
-	if errMsg != "" {
-		run.State, run.Error = model.RunFail, errMsg
+	sec, reason := s.resolve(job)
+	if reason.Text != "" {
+		run.State, run.Error = model.RunFail, reason
 		return
 	}
 
 	uid, err := s.uidFor(job)
 	if err != nil {
-		run.State, run.Error = model.RunFail, err.Error()
+		run.State, run.Error = model.RunFail, sysError(err)
 		return
 	}
 
@@ -248,7 +262,7 @@ func (s *Service) execute(ctx context.Context, job *model.Job, run *model.Run) {
 
 	tmp, err := s.prepare(job, run, uid)
 	if err != nil {
-		run.State, run.Error = model.RunFail, err.Error()
+		run.State, run.Error = model.RunFail, sysError(err)
 		return
 	}
 	defer s.dropTmp(job.ID, uid, tmp)
@@ -264,12 +278,14 @@ func (s *Service) execute(ctx context.Context, job *model.Job, run *model.Run) {
 		UID:     uid,
 		GID:     uid,
 		Timeout: job.Timeout,
+		Mask:    mask,
+		Live:    out,
 		Shim:    s.cfg.Shim,
 	})
 
 	run.Output = res.Output
-	run.Summary = firstLine(readCapped(summaryPath, summaryMax*utf8.UTFMax*2), summaryMax)
-	run.Message = capText(readCapped(notifyPath, notifyMax), notifyMax)
+	run.Summary = firstLine(mask.String(readCapped(summaryPath, summaryMax*utf8.UTFMax*2)), summaryMax)
+	run.Message = capText(mask.String(readCapped(notifyPath, notifyMax)), notifyMax)
 
 	switch res.Status {
 	case proc.Exited:
@@ -285,35 +301,33 @@ func (s *Service) execute(ctx context.Context, job *model.Job, run *model.Run) {
 		run.State = model.RunAborted
 	default:
 		run.State = model.RunFail
-		run.Error = fmt.Sprint(res.Err)
+		run.Error = sysError(res.Err)
 	}
-}
-
-// masker masks every secret, not only the job's (J7). Without a master key
-// nothing is known to mask.
-func (s *Service) masker() *redact.Masker {
-	vals, err := s.sec.Values()
-	if err != nil && !errors.Is(err, crypto.ErrMissingKey) {
-		slog.Error("secrets for masking", "err", err)
-	}
-
-	return redact.New(vals)
 }
 
 // resolve returns the job's secrets, or the reason the run cannot start.
-func (s *Service) resolve(job *model.Job) (map[string]string, string) {
+func (s *Service) resolve(job *model.Job) (map[string]string, model.RunError) {
 	vals, missing, err := s.sec.Resolve(job.Secrets)
 	if errors.Is(err, crypto.ErrMissingKey) {
-		return nil, msgNoMasterKey
+		return nil, i18n.RunError(i18n.RunErrNoKey, "")
+	}
+	var sealed secrets.SealedError
+	if errors.As(err, &sealed) {
+		return nil, i18n.RunError(i18n.RunErrSealed, sealed.Name)
 	}
 	if err != nil {
-		return nil, err.Error()
+		return nil, sysError(err)
 	}
 	if len(missing) > 0 {
-		return nil, "Geheimnis fehlt: " + strings.Join(missing, ", ")
+		return nil, i18n.RunError(i18n.RunErrSecret, strings.Join(missing, ", "))
 	}
 
-	return vals, ""
+	return vals, model.RunError{}
+}
+
+// sysError is an error of the system: no catalog text.
+func sysError(err error) model.RunError {
+	return model.RunError{Text: fmt.Sprint(err)}
 }
 
 // uidFor returns the job's own uid; 0 without UIDBase (no switch).

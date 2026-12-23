@@ -25,10 +25,11 @@ All under `internal/` unless the path starts elsewhere.
 | `services/settings`, `secrets`, `access` | The global settings; secrets of jobs and of Jidoka itself; sign-in, sessions, tokens (`access/accesstest` is a stand-in sign-in service for tests). |
 | `services/beat`, `andon` | The heartbeat to a monitoring service; the state of each job for Andon. |
 | `repos/` | The SQL, one file per table. |
-| `drivers/` | The outside world, one package each: `proc` (processes), `git` (the jobs repository), `apprise`, `smtp`, `oidc`. |
+| `drivers/` | The outside world, one package each: `proc` (processes), `git` (the jobs repository), `apprise`, `smtp`, `oidc`, `hook` (calls to a secret webhook URL). |
 | `db/` | Opening the database, migrations, transactions, times as text. |
 | `model`, `cron`, `conf`, `redact`, `crypto`, `i18n` | Pure packages without I/O that every layer may use: the types; the schedule with time zone; job folder and settings to `model.Set`; masking secrets; encryption; texts. |
 | `demo/` | The demo world, only in a build without the tag `release`. |
+| `docs/`, `demo/shots.json` (top level) | The project page; the screenshots it will show, taken from the demo. |
 | `deploy/`, `Dockerfile`, `entrypoint.sh`, `scripts/`, `testdata/`, `tools/` | The container and an example for running it; the release check and image test; the sync of the design system and the structure check (synced copy). |
 
 ## Layers
@@ -47,7 +48,7 @@ Each layer talks only to its neighbour directly below.
       │            └───► watch ────────────┘
       ├──────────────────────┐
       ▼                      ▼
- repos/  (SQL per table)   drivers/  proc, git, apprise, smtp, oidc ─► processes, network
+ repos/  (SQL per table)   drivers/  proc, git, apprise, smtp, hook, oidc ─► processes, network
       │
       ▼
  db/             database/sql, migrations
@@ -98,20 +99,4 @@ Each layer talks only to its neighbour directly below.
 
 ## Known deviations
 
-- Which alert rules apply to a job is built three times: alerts, job page, demo
-  (`AUDIT.md`, finding 1).
-- Defaults stand twice: planner, demo and three packages repeat what `conf` has
-  (`AUDIT.md`, finding 2).
-- The function for a finished run takes two arguments that change nothing
-  (`AUDIT.md`, finding 3).
-- "Which jobs are known" is answered in four places (`AUDIT.md`, finding 4).
-- `serve` decides which open incidents close after a reload, maps a run's end to
-  the state for Andon and repeats fetching the jobs repository
-  (`AUDIT.md`, finding 5).
-- The owner's actions on the schedule (run now, dry run, pause, resume) live in
-  the planner, not in `ops` (not in `AUDIT.md`).
-- Jidoka's own secrets are listed in three places; masking is built twice
-  (`AUDIT.md`, finding 6).
-- `services/beat` and `services/andon` send their requests themselves, not through a
-  driver (`AUDIT.md`, finding 7).
-- The group of bad states is listed by hand in three places (`AUDIT.md`, finding 9).
+None.

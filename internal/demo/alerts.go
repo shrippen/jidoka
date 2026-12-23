@@ -7,13 +7,12 @@ import (
 	"fmt"
 	"time"
 
+	"jidoka/internal/conf"
 	"jidoka/internal/db"
 	"jidoka/internal/model"
 	"jidoka/internal/repos"
 	"jidoka/internal/services/alerts"
 )
-
-const defaultProfile = "standard"
 
 // seedAlerts opens the disturbances the world lists, as the alert engine
 // would have: with the messages already sent, so a start repeats none.
@@ -72,8 +71,9 @@ func buildAlert(def alertDef, set model.Set, runs []model.Run, now time.Time) (r
 		return a, errors.New("no start of the disturbance")
 	}
 
-	for i, rule := range rulesOf(set, job) {
-		if !hasEvent(rule, ev) || a.Streak < threshold(rule, ev) {
+	rules, _ := conf.RulesOf(set.Settings, job)
+	for i, rule := range rules {
+		if !rule.Hears(ev) || a.Streak < rule.Threshold(ev) {
 			continue
 		}
 
@@ -115,34 +115,4 @@ func trailBroken(a *repos.Alert, runs []model.Run) {
 		}
 	}
 	a.LastSlot, a.RunID = last.Slot, last.ID
-}
-
-// rulesOf: the job's own rules replace the profile (M3, M4).
-func rulesOf(set model.Set, job *model.Job) []model.Rule {
-	if job != nil && job.Rules != nil {
-		return job.Rules
-	}
-
-	name := defaultProfile
-	if job != nil && job.Profile != "" {
-		name = job.Profile
-	}
-	return set.Settings.Profiles[name]
-}
-
-func hasEvent(r model.Rule, ev model.Event) bool {
-	for _, e := range r.On {
-		if e == ev {
-			return true
-		}
-	}
-	return false
-}
-
-// threshold: `after` counts slots, so it only holds back fail and timeout.
-func threshold(r model.Rule, ev model.Event) int {
-	if ev != model.EvFail && ev != model.EvTimeout {
-		return 1
-	}
-	return max(r.After, 1)
 }

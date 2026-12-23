@@ -5,12 +5,15 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"jidoka/internal/db"
 	"jidoka/internal/model"
@@ -336,5 +339,55 @@ func TestRepoFailureLogged(t *testing.T) {
 
 	if !strings.Contains(buf.String(), "level=WARN") || !strings.Contains(buf.String(), "403") {
 		t.Errorf("log lacks the fetch error: %q", buf.String())
+	}
+}
+
+// "Neuladen, während ein Push ankommt": a second reload changes the folder
+// while others load and read; every set is one whole state.
+func TestReloadNeverHalf(t *testing.T) {
+	dir := t.TempDir()
+	version := 0
+	repo := &fakeRepo{apply: func() {
+		version++
+		for _, id := range []string{"a", "b", "c"} {
+			putJob(t, dir, id, fmt.Sprintf("echo %d\n", version))
+			put(t, dir, id+"/job.toml", strings.Replace(jobTOML, `"J"`, fmt.Sprintf(`"v%d"`, version), 1))
+			time.Sleep(time.Millisecond)
+		}
+	}}
+	s := New(open(t), dir)
+	s.UseRepo(repo)
+	if err := s.Load(); err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for range 5 {
+				if _, err := s.Reload(); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+
+	for {
+		set := s.Current()
+		names := map[string]bool{}
+		for _, j := range set.Jobs {
+			names[j.Name] = true
+		}
+		if len(set.Jobs) != 3 || len(names) != 1 {
+			t.Fatalf("half a state: %d jobs, versions %v, invalid %+v", len(set.Jobs), names, set.Invalid)
+		}
+
+		select {
+		case <-done:
+			return
+		default:
+		}
 	}
 }

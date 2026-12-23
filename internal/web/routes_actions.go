@@ -6,11 +6,13 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"jidoka/internal/crypto"
 	"jidoka/internal/services/ops"
 	"jidoka/internal/services/plan"
 	"jidoka/internal/services/secrets"
+	"jidoka/internal/services/settings"
 	"jidoka/internal/services/watch"
 )
 
@@ -34,11 +36,14 @@ const (
 
 	errKeyNotRunning = "error.not_running"
 	errKeyNoKey      = "error.no_key"
+	errKeySealed     = "error.sealed"
 	errKeySecretName = "error.secret_name"
 	errKeySecretVal  = "error.secret_empty"
 
 	hxRedirect = "HX-Redirect"
 	hxRequest  = "HX-Request"
+	// hxCurrentURL is the address of the page the request came from.
+	hxCurrentURL = "HX-Current-URL"
 
 	secretsPath  = "/secrets"
 	channelsPath = "/channels"
@@ -94,6 +99,7 @@ func (s *Server) back(w http.ResponseWriter, r *http.Request, fallback string) {
 // actionFail answers the error of an action with a page.
 func (s *Server) actionFail(w http.ResponseWriter, r *http.Request, sess *session, err error) {
 	code, key := http.StatusInternalServerError, errKeyInternal
+	var sealed secrets.SealedError
 
 	switch {
 	case errors.Is(err, plan.ErrUnknownJob), errors.Is(err, ops.ErrUnknownJob),
@@ -115,6 +121,12 @@ func (s *Server) actionFail(w http.ResponseWriter, r *http.Request, sess *sessio
 		code, key = http.StatusBadRequest, errKeySecretVal
 	case errors.Is(err, crypto.ErrMissingKey):
 		code, key = http.StatusConflict, errKeyNoKey
+	case errors.As(err, &sealed):
+		code, key = http.StatusConflict, errKeySealed
+	case errors.Is(err, settings.ErrBroken):
+		code, key = http.StatusConflict, errKeyExportBroken
+	case errors.Is(err, settings.ErrHoldsSecret):
+		code, key = http.StatusConflict, errKeyExportSecret
 	}
 
 	if code == http.StatusInternalServerError {
@@ -147,31 +159,31 @@ func (s *Server) missing(w http.ResponseWriter, r *http.Request, sess *session) 
 }
 
 func (s *Server) actRun(id, who string) error {
-	if s.deps.Plan == nil {
+	if s.deps.Ops == nil {
 		return plan.ErrStopped
 	}
-	return s.deps.Plan.RunNow(id, who)
+	return s.deps.Ops.RunNow(id, who)
 }
 
 func (s *Server) actDry(id, who string) error {
-	if s.deps.Plan == nil {
+	if s.deps.Ops == nil {
 		return plan.ErrStopped
 	}
-	return s.deps.Plan.DryRun(id, who)
+	return s.deps.Ops.DryRun(id, who)
 }
 
 func (s *Server) actPause(id, who string) error {
-	if s.deps.Plan == nil {
+	if s.deps.Ops == nil {
 		return plan.ErrStopped
 	}
-	return s.deps.Plan.Pause(id, who)
+	return s.deps.Ops.Pause(id, who)
 }
 
 func (s *Server) actResume(id, who string) error {
-	if s.deps.Plan == nil {
+	if s.deps.Ops == nil {
 		return plan.ErrStopped
 	}
-	return s.deps.Plan.Resume(id, who)
+	return s.deps.Ops.Resume(id, who)
 }
 
 func (s *Server) actAck(id, who string) error {
@@ -261,8 +273,8 @@ func (s *Server) actCancel(w http.ResponseWriter, r *http.Request, sess *session
 	s.back(w, r, runsPath+raw)
 }
 
-// actTestChannel sends a test message. The result is a delivery, which the
-// channels page lists with its error, so a failed send still goes back.
+// actTestChannel sends a test message. A failed send still goes back; the
+// page there says how it went.
 func (s *Server) actTestChannel(w http.ResponseWriter, r *http.Request, sess *session) {
 	if s.deps.Alerts == nil {
 		s.missing(w, r, sess)
@@ -274,9 +286,11 @@ func (s *Server) actTestChannel(w http.ResponseWriter, r *http.Request, sess *se
 	}
 
 	channel := r.PathValue("channel")
-	if err := s.deps.Alerts.TestChannel(r.Context(), channel); err != nil {
+	err := s.deps.Alerts.TestChannel(r.Context(), channel)
+	if err != nil {
 		s.log.Warn("test message", "channel", channel, "err", err)
 	}
+	s.notices.put(sess.Token, err, time.Now())
 	s.back(w, r, channelsPath)
 }
 
@@ -297,9 +311,11 @@ func (s *Server) actTestRule(w http.ResponseWriter, r *http.Request, sess *sessi
 	}
 
 	id := r.PathValue("id")
-	if err := s.deps.Alerts.TestRule(r.Context(), id, idx); err != nil {
+	err = s.deps.Alerts.TestRule(r.Context(), id, idx)
+	if err != nil {
 		s.log.Warn("test message", "job", id, "rule", idx, "err", err)
 	}
+	s.notices.put(sess.Token, err, time.Now())
 	s.back(w, r, jobPageBase+url.PathEscape(id))
 }
 

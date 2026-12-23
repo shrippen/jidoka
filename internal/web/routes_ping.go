@@ -52,7 +52,7 @@ func (s *Server) handlePing(kind watch.PingKind) http.HandlerFunc {
 				http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 				return
 			}
-			body = strings.ToValidUTF8(string(raw), "�")
+			body = string(raw)
 		}
 
 		err := s.deps.Watch.Ping(r.PathValue("token"), kind, body, s.clientAddr(r))

@@ -43,14 +43,15 @@ func TestRunInsertFinishGet(t *testing.T) {
 	}
 
 	exit := 3
+	failed := model.RunError{Text: "e", Key: "k", Names: "A, B"}
 	got.State, got.Ended, got.Exit = model.RunFail, t0.Add(time.Minute), &exit
-	got.Summary, got.Message, got.Output, got.Error = "s", "m", "o", "e"
+	got.Summary, got.Message, got.Output, got.Error = "s", "m", "o", failed
 	must(t, FinishRun(d, got))
 
 	done, err := GetRun(d, id)
 	must(t, err)
 	if done.State != model.RunFail || done.Exit == nil || *done.Exit != 3 ||
-		done.Summary != "s" || done.Message != "m" || done.Output != "o" || done.Error != "e" ||
+		done.Summary != "s" || done.Message != "m" || done.Output != "o" || done.Error != failed ||
 		!done.Ended.Equal(got.Ended) {
 		t.Fatalf("finished run: %+v", done)
 	}

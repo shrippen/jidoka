@@ -83,7 +83,10 @@ func newBackend(t *testing.T, proxies string) *backend {
 	b.watch = watch.New(watch.Config{DB: e.db})
 	al := alerts.New(alerts.Config{
 		Store: alerts.NewDBStore(e.db), Set: b.jobs.Current,
-		Secrets: func(...string) (map[string]string, error) { return nil, nil },
+		Secrets: func(names ...string) (map[string]string, error) {
+			values, _, err := b.secrets.Resolve(names)
+			return values, err
+		},
 	})
 	b.plan = plan.New(plan.Config{DB: e.db, Exec: rn})
 
@@ -97,9 +100,9 @@ func newBackend(t *testing.T, proxies string) *backend {
 	b.watch.Apply(set)
 
 	b.srv = e.server(func(d *Deps) {
-		d.Status = status.New(status.Deps{DB: e.db, Jobs: b.jobs, Plan: b.plan, Watch: b.watch, Alerts: al, Secrets: b.secrets, Version: "test"})
-		d.Plan, d.Watch, d.Alerts, d.Secrets, d.Config = b.plan, b.watch, al, b.secrets, b.conf
-		d.Ops = ops.New(ops.Deps{DB: e.db, Jobs: b.jobs, Runs: rn, Watch: b.watch})
+		d.Status = status.New(status.Deps{DB: e.db, Jobs: b.jobs, Plan: b.plan, Runs: rn, Watch: b.watch, Alerts: al, Secrets: b.secrets, Version: "test"})
+		d.Watch, d.Alerts, d.Secrets, d.Config = b.watch, al, b.secrets, b.conf
+		d.Ops = ops.New(ops.Deps{DB: e.db, Jobs: b.jobs, Runs: rn, Watch: b.watch, Plan: b.plan})
 		d.TrustedProxy = proxies
 	})
 	return b
@@ -701,5 +704,32 @@ func TestCancelRunningRun(t *testing.T) {
 	got := b.audit()
 	if len(got) == 0 || got[0].Action != "cancel" || got[0].Target != "slow" || got[0].Actor != "Arian" {
 		t.Errorf("audit: %+v", got)
+	}
+}
+
+// "Andon-Kachel bei 0, 1 und 50 Jobs": one answer holds every job with what
+// the tile shows. That Andon asks once is TestJidokaOneJobRequest there.
+func TestAPIJobsInOneAnswer(t *testing.T) {
+	b := newBackend(t, "")
+	tok := b.token(access.RightRead)
+
+	for _, n := range []int{0, 1, 50} {
+		if err := os.RemoveAll(b.dir); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(b.dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for i := range n {
+			b.job(fmt.Sprintf("job-%d", i), "echo hi\n", "")
+		}
+		if err := b.jobs.Load(); err != nil {
+			t.Fatal(err)
+		}
+
+		out := decode(t, b.call("GET", "/api/v1/jobs?limit=200", tok))
+		if list, _ := out["jobs"].([]any); len(list) != n || out["total"] != float64(n) {
+			t.Errorf("%d jobs: got %d, total %v", n, len(list), out["total"])
+		}
 	}
 }

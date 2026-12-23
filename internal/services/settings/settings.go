@@ -22,22 +22,19 @@ import (
 	"jidoka/internal/db"
 	"jidoka/internal/model"
 	"jidoka/internal/repos"
-	"jidoka/internal/services/alerts"
-	"jidoka/internal/services/beat"
 	"jidoka/internal/services/jobs"
 	"jidoka/internal/services/secrets"
 )
 
-// Secret names the settings page writes.
-const (
-	SecretAppriseKey   = alerts.SecretAppriseKey
-	SecretSMTPPassword = alerts.SecretSMTPPassword
-	SecretHeartbeat    = beat.SecretURL
-)
-
 // Secrets lists the secrets of the page, in its order.
 func Secrets() []string {
-	return []string{SecretAppriseKey, SecretSMTPPassword, SecretHeartbeat}
+	var names []string
+	for _, o := range secrets.OwnSecrets() {
+		if o.OnSettings {
+			names = append(names, o.Name)
+		}
+	}
+	return names
 }
 
 // Audit entry of a saved change (O11): no values.
@@ -77,8 +74,8 @@ type Config struct {
 type Service struct {
 	cfg Config
 
-	// saveMu serialises Save and SaveProfiles: both read the one
-	// document and write it back whole, so one would drop the other's
+	// saveMu serialises Save, SaveProfiles and Import: each reads the one
+	// document and writes it back whole, so one would drop the other's
 	// change.
 	saveMu sync.Mutex
 }
@@ -231,18 +228,7 @@ func (s *Service) Save(f Form, actor string) (Errors, error) {
 		return errs, nil
 	}
 
-	doc, err := conf.EncodeDraft(d)
-	if err != nil {
-		return nil, err
-	}
-
-	err = db.WithTx(s.cfg.DB, func(tx *sql.Tx) error {
-		if err := repos.PutSettings(tx, string(doc)); err != nil {
-			return err
-		}
-		return repos.AddAudit(tx, actor, auditAction, auditTarget, s.cfg.Now())
-	})
-	if err != nil {
+	if err := s.put(d, actor, auditTarget); err != nil {
 		return nil, err
 	}
 
@@ -252,6 +238,21 @@ func (s *Service) Save(f Form, actor string) (Errors, error) {
 
 	_, err = s.cfg.Jobs.Revalidate()
 	return nil, err
+}
+
+// put writes the document and its audit entry.
+func (s *Service) put(d conf.Draft, actor, target string) error {
+	doc, err := conf.EncodeDraft(d)
+	if err != nil {
+		return err
+	}
+
+	return db.WithTx(s.cfg.DB, func(tx *sql.Tx) error {
+		if err := repos.PutSettings(tx, string(doc)); err != nil {
+			return err
+		}
+		return repos.AddAudit(tx, actor, auditAction, target, s.cfg.Now())
+	})
 }
 
 // wantsSeal reports whether an edit sets a value.

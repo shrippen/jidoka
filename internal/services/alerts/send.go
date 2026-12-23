@@ -12,6 +12,7 @@ import (
 	"jidoka/internal/drivers/apprise"
 	"jidoka/internal/drivers/smtp"
 	"jidoka/internal/model"
+	"jidoka/internal/services/secrets"
 )
 
 // Delivery policy (M9).
@@ -353,10 +354,18 @@ func (e *Engine) send(ctx context.Context, set model.Set, name string, p payload
 	r := e.render(set, p)
 	kind, sub, _ := strings.Cut(name, ":")
 
+	var err error
 	if kind == ChanMail {
-		return e.sendMail(ctx, set, p, r)
+		err = e.sendMail(ctx, set, p, r)
+	} else {
+		err = e.sendApprise(ctx, set, sub, r)
 	}
-	return e.sendApprise(ctx, set, sub, r)
+
+	// The error is stored and shown; a server may answer with what it got.
+	if err != nil && e.cfg.Mask != nil {
+		return errors.New(e.cfg.Mask(err.Error()))
+	}
+	return err
 }
 
 func (e *Engine) sendApprise(ctx context.Context, set model.Set, sub string, r rendered) error {
@@ -374,13 +383,13 @@ func (e *Engine) sendApprise(ctx context.Context, set model.Set, sub string, r r
 		tag = t
 	}
 
-	sec, err := e.cfg.Secrets(SecretAppriseKey)
+	sec, err := e.cfg.Secrets(secrets.AppriseKey)
 	if err != nil {
 		return err
 	}
-	key := sec[SecretAppriseKey]
+	key := sec[secrets.AppriseKey]
 	if key == "" {
-		return errors.New("apprise: secret " + SecretAppriseKey + " missing")
+		return errors.New("apprise: secret " + secrets.AppriseKey + " missing")
 	}
 
 	return e.cfg.Apprise(ctx, cfg.URL, key, tag, apprise.Msg{
@@ -402,13 +411,13 @@ func (e *Engine) sendMail(ctx context.Context, set model.Set, p payload, r rende
 	// The password is optional (a relay without login), the user decides.
 	pw := ""
 	if cfg.User != "" {
-		sec, err := e.cfg.Secrets(SecretSMTPPassword)
+		sec, err := e.cfg.Secrets(secrets.SMTPPassword)
 		if err != nil {
 			return err
 		}
-		pw = sec[SecretSMTPPassword]
+		pw = sec[secrets.SMTPPassword]
 		if pw == "" {
-			return errors.New("mail: secret " + SecretSMTPPassword + " missing")
+			return errors.New("mail: secret " + secrets.SMTPPassword + " missing")
 		}
 	}
 

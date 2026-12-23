@@ -1,0 +1,28 @@
+{
+  "kind": "web",
+  "start": "DATA_DIR=$(mktemp -d) LISTEN=127.0.0.1:{port} go run ./cmd/jidoka demo {lang}",
+  "ready": "http://127.0.0.1:{port}/login",
+  "base": "http://127.0.0.1:{port}",
+  "today": "real",
+  "viewport": [1440, 960],
+  "setup": [
+    {"goto": "/login"},
+    {"click": "form[action='/auth/dev'] button[type=submit]"},
+    {"wait": "a[href='/plan']"}
+  ],
+  "shots": [
+    {"name": "board", "url": "/"},
+    {"name": "plan", "url": "/plan"},
+    {"name": "job", "url": "/jobs/paperless-eingang"},
+    {
+      "name": "run",
+      "url": "/jobs/paperless-eingang",
+      "actions": [
+        {"click": "td[data-label='#'] a"},
+        {"wait": "a[href='/jobs/paperless-eingang']"}
+      ]
+    },
+    {"name": "channels", "url": "/channels"},
+    {"name": "settings", "url": "/settings"}
+  ]
+}

@@ -10,6 +10,16 @@ nav:
   logout: Abmelden
   crumbs: Brotkrumen
 
+notice:
+  test_sent: Testnachricht gesendet.
+  test_failed: "Testnachricht fehlgeschlagen: {reason}"
+
+confirm:
+  cancel: Abbrechen
+  secret: "Geheimnis „{name}“ löschen? Der Wert ist danach weg."
+  token: "Token „{name}“ löschen? Wer es nutzt, wird sofort abgewiesen."
+  renew: "Neue Ping-Adresse für „{name}“? Die alte gilt sofort nicht mehr."
+
 action:
   copy: Kopieren
   delete: Löschen
@@ -57,9 +67,12 @@ error:
   busy: Der Job läuft oder wartet schon.
   disabled: Der Job ist deaktiviert.
   not_running: Dieser Lauf läuft nicht mehr.
-  no_key: MASTER_KEY fehlt. Ohne ihn lässt sich nichts speichern.
+  no_key: MASTER_KEY fehlt. Ohne ihn lassen sich Geheimnisse weder speichern noch lesen.
+  sealed: Ein gespeichertes Geheimnis lässt sich mit diesem MASTER_KEY nicht lesen.
   secret_name: Der Name muss mit einem Großbuchstaben beginnen und nur A-Z, 0-9 und _ enthalten.
   secret_empty: Der Wert fehlt.
+  export_broken: Die gespeicherten Einstellungen lassen sich nicht lesen. Es gibt nichts zu exportieren.
+  export_secret: "Der Export enthielte den Text eines gespeicherten Geheimnisses, z. B. in einem Profil. Dort entfernen oder das Geheimnis ändern."
   unavailable: Dieser Teil von Jidoka ist gerade nicht verfügbar.
 
 alert:
@@ -179,6 +192,13 @@ state:
   never: neu
   invalid: ungültig
 
+run_error:
+  secret: "Geheimnis fehlt: {names}"
+  no_key: MASTER_KEY fehlt.
+  sealed: "Das Geheimnis {names} lässt sich mit diesem MASTER_KEY nicht lesen."
+  running: Der vorige Lauf lief noch.
+  queue: Zu lange auf einen freien Platz gewartet.
+
 run:
   ok: ok
   fail: Fehler
@@ -191,6 +211,7 @@ run:
   newer: neuer
   output: Ausgabe
   no_output: Keine Ausgabe.
+  no_output_yet: Noch keine Ausgabe.
   redacted: Werte von Geheimnissen erscheinen als ***.
   facts: Angaben
   start: Start
@@ -381,6 +402,19 @@ settings:
   secret_hint_apprise_key: "Wird nie angezeigt, Geheimnis"
   secret_hint_smtp_password: "Wird nie angezeigt, Geheimnis"
   secret_hint_heartbeat_url: "Wird nie angezeigt, Geheimnis (z. B. Push-Adresse von Uptime Kuma)"
+  transfer: Export und Import
+  export: Als YAML exportieren
+  export_hint: "Einstellungen und Profile als Datei, ohne Geheimnisse. Felder mit Zugangsdaten (z. B. eine Adresse mit Passwort) fehlen darin und stehen unter left_out."
+  import: Importieren
+  import_file: Exportierte Datei
+  import_hint: "Ersetzt alle Einstellungen und Profile. Geheimnisse und ausgelassene Felder behalten den Wert, den sie hier haben."
+  imported: Importiert. Alle Jobs wurden neu geprüft.
+  import_unset: "Diese Geheimnisse fehlen hier noch:"
+  not_imported: Nicht importiert. Die Einstellungen sind unverändert.
+  left_out: "Fehlt im Export, weil dort Zugangsdaten standen. Erst hier eintragen und speichern oder in der Datei ergänzen."
+  file_key: 'Zeile {line}: unbekannter Schlüssel "{key}"'
+  file_value: "Zeile {line}: nicht lesbar"
+  file_yaml: Das ist keine exportierte YAML-Datei.
 
 profiles:
   title: Profile

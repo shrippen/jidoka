@@ -31,7 +31,7 @@
         <td data-label="{{t "access.created"}}">{{stamp .Created}}{{tzMark}}</td>
         <td data-label="{{t "access.last_used"}}">{{if .LastUsed}}{{stamp .LastUsed}}{{tzMark}}{{else}}{{t "access.never"}}{{end}}</td>
         <td>
-          <form method="post" action="/access/tokens/{{.ID}}/delete">
+          <form method="post" action="/access/tokens/{{.ID}}/delete" data-confirm="{{t "confirm.token" "name" .Name}}">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <button class="btn btn-danger btn-sm" type="submit">{{t "action.delete"}}</button>
           </form>

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jidoka — Scripts on a schedule, with alerts</title>
+<meta name="description" content="Runs small scripts on a schedule, shows their state on a web page and reports failures, successes and missed runs by Apprise and mail.">
+<meta property="og:title" content="Jidoka — Scripts on a schedule, with alerts">
+<meta property="og:description" content="Runs small scripts on a schedule, shows their state on a web page and reports failures, successes and missed runs by Apprise and mail.">
+<!-- After the owner decides where the page is published: og:image and og:url. -->
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<!-- Umami tracker: mandatory on every landing page, same tag and ID everywhere, do not change -->
+<script defer src="https://um.arianw.de/script.js" data-website-id="056d39ee-6a9d-4b14-9902-5a1ac399df08"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://shrippen.github.io/v1/shrippen.css">
+<script src="https://shrippen.github.io/v1/shrippen.js"></script>
+</head>
+<body>
+
+<nav class="nav"><div class="nav-inner">
+  <a class="nav-brand" href="#"><img src="icon.svg" alt="">Jidoka</a>
+  <div class="nav-links">
+    <a href="#features"><span lang="en">Features</span><span lang="de">Funktionen</span></a><a href="#how"><span lang="en">How it works</span><span lang="de">Ablauf</span></a><a href="#jobs"><span lang="en">Jobs</span><span lang="de">Jobs</span></a><a href="#pages"><span lang="en">Pages</span><span lang="de">Seiten</span></a><a href="#setup"><span lang="en">Setup</span><span lang="de">Betrieb</span></a>
+    <!-- After the owner decides whether the repository is public: <a class="nav-hl"> to it. -->
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="en" aria-pressed="true">EN</button>
+      <button type="button" data-lang="de" aria-pressed="false">DE</button>
+    </div>
+  </div>
+</div></nav>
+
+<header class="hero">
+  <img class="hero-wm" src="icon-mono.svg" alt="" aria-hidden="true">
+  <div class="hero-main">
+    <h1>Jido<br class="split">ka</h1>
+    <p class="tagline" lang="en">Small scripts on a schedule. Jidoka runs them, shows their state on one page and reports by Apprise and mail when a run fails, succeeds or does not happen.</p><p class="tagline" lang="de">Kleine Skripte nach Zeitplan. Jidoka führt sie aus, zeigt ihren Stand auf einer Seite und meldet über Apprise und E-Mail, wenn ein Lauf scheitert, gelingt oder ausbleibt.</p>
+  </div>
+
+  <div class="hero-side">
+    <!-- After the first release: an .install-card with the image name, pull command and links. -->
+    <div class="codeblock"><span class="c"># reminders/job.toml</span>
+<span class="k">run</span>      = "run.sh"
+<span class="k">schedule</span> = "0 6 * * *"
+<span class="k">expect</span>   = "26h"
+<span class="k">retries</span>  = 2
+<span class="k">secrets</span>  = ["API_TOKEN"]
+
+[[notify]]
+<span class="k">on</span>       = ["fail", "timeout", "missed"]
+<span class="k">channels</span> = ["apprise", "mail"]
+<span class="k">remind</span>   = "24h"</div>
+    <!-- At the first tagged release:
+    <div class="hero-shot">
+      <img lang="en" src="shots/board-en.webp" alt="Board with one tile per job and watcher"><img lang="de" src="shots/board-de.webp" alt="Tafel mit einer Kachel je Job und Wächter">
+    </div>
+    -->
+  </div>
+</header>
+
+<main>
+<div class="section"><div class="callout callout-warn"><span lang="en"><strong>No release yet.</strong> No version of Jidoka has been published.</span><span lang="de"><strong>Noch kein Release.</strong> Von Jidoka ist noch keine Version veröffentlicht.</span></div></div>
+
+<section class="features" id="features">
+  <div class="feat" data-tier="red">
+    <span class="feat-tag"><span lang="en">Watch</span><span lang="de">Wächter</span></span>
+    <h3 lang="en">Missed runs</h3><h3 lang="de">Ausgebliebene Läufe</h3>
+    <p lang="en">A job without a successful run within <code>expect</code> counts as missed and reports it.</p><p lang="de">Ein Job ohne erfolgreichen Lauf im Zeitraum <code>expect</code> gilt als ausgeblieben und meldet das.</p>
+  </div>
+  <div class="feat" data-tier="yellow">
+    <span class="feat-tag"><span lang="en">Alerts</span><span lang="de">Meldungen</span></span>
+    <h3 lang="en">Apprise and mail</h3><h3 lang="de">Apprise und Mail</h3>
+    <p lang="en">Rules per job or shared profile. Quiet hours, reminders, daily or weekly digests; a lasting failure is not repeated with every run.</p><p lang="de">Regeln je Job oder als gemeinsames Profil. Ruhezeit, Erinnerungen, tägliche oder wöchentliche Sammelmeldungen; eine anhaltende Störung wird nicht bei jedem Lauf neu gemeldet.</p>
+  </div>
+  <div class="feat" data-tier="blue">
+    <span class="feat-tag"><span lang="en">Schedule</span><span lang="de">Zeitplan</span></span>
+    <h3 lang="en">Cron with time zone</h3><h3 lang="de">Cron mit Zeitzone</h3>
+    <p lang="en">Five-field cron, jitter, timeout, retries, catch-up after a restart and locks between jobs.</p><p lang="de">Cron mit 5 Feldern, Jitter, Timeout, Wiederholungen, Nachholen nach einem Neustart und Sperren zwischen Jobs.</p>
+  </div>
+  <div class="feat" data-tier="red">
+    <span class="feat-tag"><span lang="en">Ping</span><span lang="de">Ping</span></span>
+    <h3 lang="en">External watchers</h3><h3 lang="de">Externe Wächter</h3>
+    <p lang="en">Backups and other tasks Jidoka does not start report to a ping address. A missing ping within the time window is reported.</p><p lang="de">Sicherungen und andere Aufgaben, die Jidoka nicht startet, melden sich per Ping-Adresse. Bleibt der Ping im Zeitfenster aus, meldet Jidoka das.</p>
+  </div>
+  <div class="feat" data-tier="yellow">
+    <span class="feat-tag"><span lang="en">Jobs</span><span lang="de">Jobs</span></span>
+    <h3 lang="en">Jobs from Git</h3><h3 lang="de">Jobs aus Git</h3>
+    <p lang="en">One folder per job: <code>job.toml</code> and a script, e.g. shell or Python with <code>uv</code>. The web interface does not edit jobs.</p><p lang="de">Ein Ordner je Job: <code>job.toml</code> und ein Skript, z. B. Shell oder Python mit <code>uv</code>. Die Oberfläche bearbeitet keine Jobs.</p>
+  </div>
+  <div class="feat" data-tier="blue">
+    <span class="feat-tag"><span lang="en">Web</span><span lang="de">Web</span></span>
+    <h3 lang="en">State on one page</h3><h3 lang="de">Stand auf einer Seite</h3>
+    <p lang="en">Tiles per job and watcher, a timetable for yesterday, today and tomorrow, and the output of every stored run. English and German.</p><p lang="de">Kacheln je Job und Wächter, ein Fahrplan für gestern, heute und morgen und die Ausgabe jedes gespeicherten Laufs. Deutsch und Englisch.</p>
+  </div>
+  <div class="feat" data-tier="red">
+    <span class="feat-tag"><span lang="en">Secrets</span><span lang="de">Geheimnisse</span></span>
+    <h3 lang="en">Write-only secrets</h3><h3 lang="de">Nur schreibbar</h3>
+    <p lang="en">Stored encrypted, never shown again. A job gets only the secrets it names; values of six characters or more appear as <code>***</code> in output and messages.</p><p lang="de">Verschlüsselt gespeichert, nie wieder sichtbar. Ein Job bekommt nur die Geheimnisse, die er nennt; Werte ab sechs Zeichen erscheinen in Ausgabe und Meldungen als <code>***</code>.</p>
+  </div>
+  <div class="feat" data-tier="yellow">
+    <span class="feat-tag"><span lang="en">Isolation</span><span lang="de">Trennung</span></span>
+    <h3 lang="en">One user per job</h3><h3 lang="de">Ein Benutzer je Job</h3>
+    <p lang="en">In the container every job runs under its own UID. It cannot read the database, the master key or the state of another job.</p><p lang="de">Im Container läuft jeder Job unter eigener UID. Er kann weder die Datenbank noch den Hauptschlüssel oder den Zustand eines anderen Jobs lesen.</p>
+  </div>
+  <div class="feat" data-tier="blue">
+    <span class="feat-tag"><span lang="en">API</span><span lang="de">API</span></span>
+    <h3 lang="en">Token API</h3><h3 lang="de">API mit Token</h3>
+    <p lang="en">JSON under <code>/api/v1/</code> with the rights read, run and reload, for example for Andon or a deployment tool.</p><p lang="de">JSON unter <code>/api/v1/</code> mit den Rechten Lesen, Starten und Neuladen, z. B. für Andon oder ein Deployment-Werkzeug.</p>
+  </div>
+</section>
+
+<!-- At the first tagged release:
+<section class="shots">
+  <figure><img lang="en" src="shots/plan-en.webp" alt="Schedule with one lane per job" loading="lazy"><img lang="de" src="shots/plan-de.webp" alt="Fahrplan mit einer Spur je Job" loading="lazy"><figcaption><span lang="en">Schedule</span><span lang="de">Fahrplan</span></figcaption></figure>
+  <figure><img lang="en" src="shots/job-en.webp" alt="Job page with duration chart, runs and alert rules" loading="lazy"><img lang="de" src="shots/job-de.webp" alt="Job-Seite mit Dauer-Diagramm, Läufen und Meldungsregeln" loading="lazy"><figcaption><span lang="en">Job</span><span lang="de">Job</span></figcaption></figure>
+  <figure><img lang="en" src="shots/run-en.webp" alt="Run page with the output of a failed run" loading="lazy"><img lang="de" src="shots/run-de.webp" alt="Lauf-Seite mit der Ausgabe eines gescheiterten Laufs" loading="lazy"><figcaption><span lang="en">Run</span><span lang="de">Lauf</span></figcaption></figure>
+  <figure><img lang="en" src="shots/channels-en.webp" alt="Channels page with the latest deliveries" loading="lazy"><img lang="de" src="shots/channels-de.webp" alt="Kanäle-Seite mit den letzten Sendungen" loading="lazy"><figcaption><span lang="en">Channels</span><span lang="de">Kanäle</span></figcaption></figure>
+  <figure><img lang="en" src="shots/settings-en.webp" alt="Settings page" loading="lazy"><img lang="de" src="shots/settings-de.webp" alt="Einstellungen" loading="lazy"><figcaption><span lang="en">Settings</span><span lang="de">Einstellungen</span></figcaption></figure>
+</section>
+-->
+
+<section class="section" id="how">
+  <h2 lang="en">How it works</h2><h2 lang="de">So funktioniert es</h2>
+  <div class="flow">
+    <div class="flow-node"><b><span lang="en">Jobs repo</span><span lang="de">Jobs-Repo</span></b><span lang="en">Fetched at start and on reload</span><span lang="de">Beim Start und beim Neuladen geholt</span></div>
+    <div class="flow-arrow" aria-hidden="true"></div>
+    <div class="flow-node"><b><span lang="en">Planner</span><span lang="de">Planer</span></b><span lang="en">Starts what is due</span><span lang="de">Startet, was fällig ist</span></div>
+    <div class="flow-arrow" aria-hidden="true"></div>
+    <div class="flow-node"><b><span lang="en">Run</span><span lang="de">Lauf</span></b><span lang="en">State, exit code and output are stored</span><span lang="de">Zustand, Exit-Code und Ausgabe werden gespeichert</span></div>
+    <div class="flow-arrow" aria-hidden="true"></div>
+    <div class="flow-node hl"><b><span lang="en">Alert</span><span lang="de">Meldung</span></b><span lang="en">Failure, missed run or success, by rule</span><span lang="de">Störung, Ausbleiben oder Erfolg, nach Regel</span></div>
+  </div>
+  <p lang="en">The name comes from the Toyota Production System: automation that stops and reports when something goes wrong. Jidoka reports on its own; Andon, its sibling, can read its state through the API.</p><p lang="de">Der Name stammt aus dem Toyota-Produktionssystem (自働化): Automation, die bei einer Störung anhält und meldet. Jidoka meldet selbst; das Geschwisterprojekt Andon kann den Stand über die API lesen.</p>
+</section>
+
+<section class="section" id="jobs">
+  <h2 lang="en">Add a job</h2><h2 lang="de">Einen Job anlegen</h2>
+  <ol class="steps" lang="en"><li>Create a folder in the jobs repository. Its name is the job id (<code>a-z</code>, <code>0-9</code>, <code>-</code>).</li><li>Add <code>job.toml</code> with at least <code>run</code> and <code>schedule</code>, and an executable script with a shebang line.</li><li>Check the folder with <code>jidoka validate .</code>, e.g. in CI, and try a job with <code>jidoka run</code>.</li><li>Push, set the secrets the job names on the Secrets page, and reload the jobs.</li></ol>
+  <ol class="steps" lang="de"><li>Einen Ordner im Jobs-Repo anlegen. Sein Name ist die Id des Jobs (<code>a-z</code>, <code>0-9</code>, <code>-</code>).</li><li><code>job.toml</code> mit mindestens <code>run</code> und <code>schedule</code> anlegen, dazu ein ausführbares Skript mit Shebang-Zeile.</li><li>Den Ordner mit <code>jidoka validate .</code> prüfen, z. B. in der CI, und einen Job mit <code>jidoka run</code> ausprobieren.</li><li>Pushen, die genannten Geheimnisse auf der Seite „Geheimnisse“ setzen und die Jobs neu laden.</li></ol>
+  <div class="codeblock">jidoka-jobs/
+├── reminders/
+│   ├── job.toml
+│   └── run.sh
+└── backup/
+    └── watch.toml</div>
+  <p lang="en">Whoever may push to the jobs repository runs code in the container, with network access and the secrets of the jobs.</p><p lang="de">Wer in das Jobs-Repo pushen darf, führt Code im Container aus, mit Netz und den Geheimnissen der Jobs.</p>
+</section>
+
+<section class="section" id="pages">
+  <h2 lang="en">Pages</h2><h2 lang="de">Seiten</h2>
+  <div class="table-wrap"><table class="table">
+      <tr><th><span lang="en">Page</span><span lang="de">Seite</span></th><th><span lang="en">Shows</span><span lang="de">Inhalt</span></th></tr>
+      <tr><td><span lang="en">Board</span><span lang="de">Tafel</span></td><td><span lang="en">State, history, last and next run per job and watcher</span><span lang="de">Zustand, Verlauf, letzter und nächster Lauf je Job und Wächter</span></td></tr>
+      <tr><td><span lang="en">Schedule</span><span lang="de">Fahrplan</span></td><td><span lang="en">Yesterday, today, tomorrow: one lane per job</span><span lang="de">Gestern, heute, morgen: eine Spur je Job</span></td></tr>
+      <tr><td><span lang="en">Job</span><span lang="de">Job</span></td><td><span lang="en">Settings, alert rules, duration per run, buttons such as run now, dry run, pause, mute</span><span lang="de">Einstellungen, Meldungsregeln, Dauer je Lauf, Knöpfe wie Jetzt ausführen, Probelauf, Pausieren, Stumm schalten</span></td></tr>
+      <tr><td><span lang="en">Run</span><span lang="de">Lauf</span></td><td><span lang="en">Exit code, duration, trigger, output, messages sent</span><span lang="de">Exit-Code, Dauer, Auslöser, Ausgabe, gesendete Meldungen</span></td></tr>
+      <tr><td><span lang="en">Channels</span><span lang="de">Kanäle</span></td><td><span lang="en">State of each channel, latest deliveries, test button</span><span lang="de">Zustand je Kanal, letzte Sendungen, Testknopf</span></td></tr>
+      <tr><td><span lang="en">Secrets</span><span lang="de">Geheimnisse</span></td><td><span lang="en">Set, replace and delete</span><span lang="de">Setzen, ersetzen, löschen</span></td></tr>
+      <tr><td><span lang="en">Settings</span><span lang="de">Einstellungen</span></td><td><span lang="en">Time zone, channels, quiet hours, profiles; YAML export and import without secrets</span><span lang="de">Zeitzone, Kanäle, Ruhezeit, Profile; Export und Import als YAML ohne Geheimnisse</span></td></tr>
+      <tr><td><span lang="en">Access</span><span lang="de">Zugang</span></td><td><span lang="en">API tokens</span><span lang="de">API-Token</span></td></tr>
+  </table></div>
+</section>
+
+<section class="section" id="setup">
+  <h2 lang="en">Requirements</h2><h2 lang="de">Voraussetzungen</h2>
+  <ul lang="en"><li>Docker on <code>linux/amd64</code> or <code>linux/arm64</code>, one volume for <code>/data</code></li><li>HTTPS, usually through a reverse proxy: sign-in does not work over plain HTTP</li><li>An OpenID Connect provider, e.g. authentik</li><li>A Git repository with the jobs, reachable over HTTPS</li><li>A <code>MASTER_KEY</code> for secrets, kept apart from the backup of <code>/data</code></li><li>For messages an Apprise API or an SMTP server</li></ul>
+  <ul lang="de"><li>Docker auf <code>linux/amd64</code> oder <code>linux/arm64</code>, ein Volume für <code>/data</code></li><li>HTTPS, meist über einen Reverse Proxy: Über reines HTTP gibt es keine Anmeldung</li><li>Einen OpenID-Connect-Provider, z. B. authentik</li><li>Ein Git-Repo mit den Jobs, über HTTPS erreichbar</li><li>Einen <code>MASTER_KEY</code> für Geheimnisse, getrennt von der Sicherung von <code>/data</code> aufbewahrt</li><li>Für Meldungen eine Apprise-API oder einen SMTP-Server</li></ul>
+  <!-- After the first release: installation (Compose example, image tags, verification). -->
+</section>
+
+<section class="section">
+  <h2 lang="en">Not included</h2><h2 lang="de">Nicht enthalten</h2>
+  <ul lang="en"><li>No workflow engine: no dependencies between jobs</li><li>No remote runners and no container per job</li><li>No job editor in the web interface</li><li>No roles: whoever signs in may do everything</li></ul>
+  <ul lang="de"><li>Keine Workflow-Engine: keine Abhängigkeiten zwischen Jobs</li><li>Keine verteilten Runner und kein Container je Job</li><li>Kein Editor für Jobs in der Oberfläche</li><li>Keine Rollen: Wer angemeldet ist, darf alles</li></ul>
+</section>
+<!-- After the first release: <section class="section" id="changes"> with the entries of CHANGELOG.md. -->
+</main>
+
+<footer class="foot">
+  <div class="foot-inner">
+    <div class="foot-brand">
+      <img src="icon.svg" alt="">
+      <div><span class="foot-name">Jidoka</span>
+        <span class="foot-tag"><span lang="en">Scripts on a schedule, with alerts</span><span lang="de">Skripte nach Zeitplan, mit Meldungen</span></span></div>
+    </div>
+    <nav class="foot-cols" aria-label="Footer">
+      <div><h4><span lang="en">Project</span><span lang="de">Projekt</span></h4>
+        <a href="#features"><span lang="en">Features</span><span lang="de">Funktionen</span></a><a href="#how"><span lang="en">How it works</span><span lang="de">Ablauf</span></a><a href="#jobs"><span lang="en">Jobs</span><span lang="de">Jobs</span></a><a href="#pages"><span lang="en">Pages</span><span lang="de">Seiten</span></a><a href="#setup"><span lang="en">Setup</span><span lang="de">Betrieb</span></a></div>
+      <!-- After the owner's decision: a column "Source" with the repository and its issues. -->
+    </nav>
+  </div>
+  <!-- After the owner picks a license and after the first release: license and version here. -->
+  <div class="foot-meta"><p>shrippen · <span lang="en">no release yet</span><span lang="de">noch kein Release</span></p></div>
+</footer>
+
+</body>
+</html>

@@ -8,7 +8,10 @@
 //	          watch ──► JobState ──► alerts ──► Delivery
 package model
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // Kind tells a scripted job from an external watch (watch.toml).
 type Kind string
@@ -38,6 +41,23 @@ func (s RunState) Done() bool { return s != RunRunning }
 // Broken reports whether the run counts as a disturbance.
 func (s RunState) Broken() bool { return s == RunFail || s == RunTimeout }
 
+// JobState is the state a run with this result gives its job, for the board
+// and Andon; "" for aborted and skipped runs, which are no result (J23, J5).
+func (s RunState) JobState() JobState {
+	switch s {
+	case RunRunning:
+		return JobRunning
+	case RunOK:
+		return JobOK
+	case RunFail:
+		return JobFail
+	case RunTimeout:
+		return JobTimeout
+	}
+
+	return ""
+}
+
 // JobState is what the board shows for a job.
 type JobState string
 
@@ -53,10 +73,14 @@ const (
 	JobInvalid  JobState = "invalid"
 )
 
-// Broken reports whether the state needs the owner.
-func (s JobState) Broken() bool {
-	return s == JobFail || s == JobTimeout || s == JobMissed || s == JobInvalid
+// Bad reports whether the state is a fault: the job or its file failed.
+// A missed job is not bad, it only did not report.
+func (s JobState) Bad() bool {
+	return s == JobFail || s == JobTimeout || s == JobInvalid
 }
+
+// Broken reports whether the state needs the owner: bad or missed.
+func (s JobState) Broken() bool { return s.Bad() || s == JobMissed }
 
 // Trigger says why a run started; it reaches the script as JIDOKA_TRIGGER.
 type Trigger string
@@ -118,6 +142,19 @@ type Rule struct {
 	Tail     int           // last lines of output; -1 = default (20)
 	Digest   string        // "daily 08:00", "weekly Mon 08:00"; "" = at once
 	Attach   bool          // attach_output: whole output as mail attachment
+}
+
+// Hears reports whether the rule listens to ev.
+func (r Rule) Hears(ev Event) bool { return slices.Contains(r.On, ev) }
+
+// Threshold is how many slots in a row it takes until the rule speaks of
+// ev; after counts slots, so it only holds back fail and timeout.
+func (r Rule) Threshold(ev Event) int {
+	if ev != EvFail && ev != EvTimeout {
+		return 1
+	}
+
+	return max(r.After, 1)
 }
 
 // Job is one folder under /jobs, scripted (job.toml) or watched (watch.toml).
@@ -241,6 +278,39 @@ type Set struct {
 	LoadedAt time.Time
 }
 
+// FolderUnreadable reports that the jobs folder itself failed (an error
+// without a job): the set then tells nothing about which jobs exist.
+func (s Set) FolderUnreadable() bool {
+	return slices.ContainsFunc(s.Invalid, func(e LoadError) bool { return e.Job == "" })
+}
+
+// Knows reports whether id is a job that is loaded or has a load error.
+func (s Set) Knows(id string) bool {
+	if id == "" {
+		return false
+	}
+	if s.Jobs[id] != nil {
+		return true
+	}
+
+	return slices.ContainsFunc(s.Invalid, func(e LoadError) bool { return e.Job == id })
+}
+
+// KnownIDs lists every id Knows, each once, in no order; never nil.
+func (s Set) KnownIDs() []string {
+	ids := make([]string, 0, len(s.Jobs)+len(s.Invalid))
+	for id := range s.Jobs {
+		ids = append(ids, id)
+	}
+	for _, e := range s.Invalid {
+		if e.Job != "" && !slices.Contains(ids, e.Job) {
+			ids = append(ids, e.Job)
+		}
+	}
+
+	return ids
+}
+
 // Run is one execution of a job, or one ping of a watch.
 type Run struct {
 	ID      int64
@@ -255,9 +325,19 @@ type Run struct {
 	Summary string // JIDOKA_SUMMARY
 	Message string // JIDOKA_NOTIFY
 	Output  string // redacted, capped (J6)
-	Error   string // Jidoka's own reason, e.g. missing secret
+	Error   RunError
 	Commit  string // jobs commit the run used
 	Dry     bool
+}
+
+// RunError is Jidoka's own reason for a run that failed or did not happen,
+// e.g. a missing secret; the zero value is none.
+type RunError struct {
+	Text string // English or as the system gave it; for API and CLI
+	// Key is the catalog text for the UI and messages (i18n.RunErrorText);
+	// "" for an error of the system.
+	Key   string
+	Names string // the secrets it is about: "A, B"
 }
 
 // Duration is the run's length; for a running run up to now.

@@ -10,17 +10,37 @@ import (
 // tailDefault is Rule.Tail when tail is not set (-1 = default, M8).
 const tailDefault = -1
 
+// DefaultTail is how many output lines a message has for that default.
+const DefaultTail = 20
+
+// RulesOf gives the notification rules in force for job and the profile
+// they come from, "" for the job's own. Own rules replace the profile,
+// never merge (M3, M4); an empty non-nil list means none. A nil job (global
+// or removed) has the standard profile.
+func RulesOf(s model.Settings, job *model.Job) ([]model.Rule, string) {
+	if job != nil && job.Rules != nil {
+		return job.Rules, ""
+	}
+
+	name := StandardProfile
+	if job != nil && job.Profile != "" {
+		name = job.Profile
+	}
+
+	return s.Profiles[name], name
+}
+
 // rawRule is one [[notify]] or [[profiles.<name>]] table.
 type rawRule struct {
-	On           []string `toml:"on,omitempty"`
-	Channels     []string `toml:"channels,omitempty"`
-	To           []string `toml:"to,omitempty"`
-	After        int      `toml:"after,omitempty"`
-	Remind       string   `toml:"remind,omitempty"`
-	Urgent       bool     `toml:"urgent,omitempty"`
-	Tail         *int     `toml:"tail,omitempty"`
-	Digest       string   `toml:"digest,omitempty"`
-	AttachOutput bool     `toml:"attach_output,omitempty"`
+	On           []string `toml:"on,omitempty" yaml:"on,omitempty"`
+	Channels     []string `toml:"channels,omitempty" yaml:"channels,omitempty"`
+	To           []string `toml:"to,omitempty" yaml:"to,omitempty"`
+	After        int      `toml:"after,omitempty" yaml:"after,omitempty"`
+	Remind       string   `toml:"remind,omitempty" yaml:"remind,omitempty"`
+	Urgent       bool     `toml:"urgent,omitempty" yaml:"urgent,omitempty"`
+	Tail         *int     `toml:"tail,omitempty" yaml:"tail,omitempty"`
+	Digest       string   `toml:"digest,omitempty" yaml:"digest,omitempty"`
+	AttachOutput bool     `toml:"attach_output,omitempty" yaml:"attach_output,omitempty"`
 }
 
 // buildRules validates the tables of one section (e.g. "notify").

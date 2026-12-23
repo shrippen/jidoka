@@ -12,6 +12,9 @@ Die Jobs liegen nicht in Jidoka, sondern als Ordner in einem Git-Repo
 bearbeitet keine Jobs.
 
 Anforderungen und Entscheidungen: [`LASTENHEFT.md`](LASTENHEFT.md).
+Projektseite: [`docs/index.html`](docs/index.html). Sie geht erst mit dem ersten
+Release online (Eigentümer, 22.12.2026). Vorher legt der Eigentümer Lizenz und
+Sichtbarkeit des Repos fest; dann kommen Screenshots und Links dazu.
 
 Inhalt:
 
@@ -325,7 +328,7 @@ Unterkanal oder ein Profil nennt, das es nicht mehr gibt, wird sofort
 | Läufe aufbewahren, Alter / je Job | Standard `180d` und 500. Ältere Läufe und Läufe über der Anzahl werden stündlich gelöscht; Läufe entfernter Jobs nach dem Alter. |
 | Basisadresse | Basis der Links in Meldungen und der Anmeldung, `http` oder `https`. `BASE_URL` gewinnt; dann zeigt das Feld sie gesperrt. Ohne beide haben die Links in Meldungen und API keine Basis. |
 | Adresse von Andon | Link „Andon“ im Kopf der Seiten. |
-| Apprise: Adresse der API | Basis der Apprise-API. Jidoka sendet `POST <Adresse>/<Apprise-Schlüssel>` (JSON mit `title`, `body`, `type`, `tag`, `format`). Der Typ folgt dem Auslöser: Störung `failure`, `missed` `warning`, `recover`/`success` `success`, sonst `info`. Alle Apprise-Felder leer: der Kanal fehlt. |
+| Apprise: Adresse der API | Basis der Apprise-API. Jidoka sendet `POST <Adresse>/<Apprise-Schlüssel>` (JSON mit `title`, `body`, `type`, `tag`, `format`). Eine Umleitung mit 301, 302 oder 303 verliert die Meldung und gilt als Fehler; 307 und 308 gehen. Der Typ folgt dem Auslöser: Störung `failure`, `missed` `warning`, `recover`/`success` `success`, sonst `info`. Alle Apprise-Felder leer: der Kanal fehlt. |
 | Apprise: Unterkanäle | Zeilen aus Name und Apprise-Tag: `apprise:<name>` in einer Regel sendet mit dem Tag. `apprise` ohne Zusatz sendet ohne Tag. |
 | Mail | SMTP: Server (`host:port`), Verschlüsselung (`security`: leer = automatisch, Port 465 mit TLS von Beginn an (SMTPS), sonst STARTTLS, wenn der Server es anbietet; `starttls`; `tls`), Absender, Empfänger (eine Adresse je Zeile). Anmeldung (PLAIN) nur mit Benutzer und Passwort; unverschlüsselt zu einem entfernten Host verweigert Jidoka sie. Alle Mail-Felder leer: der Kanal fehlt. |
 
@@ -340,6 +343,28 @@ in Passwortfeldern eingegeben und wie alle Geheimnisse verschlüsselt
 gespeichert (ohne `MASTER_KEY` geht das nicht). Die Seite zeigt nie einen
 gespeicherten Wert, nur „gesetzt“. Ein leeres Feld behält den Wert; „Gespeicherten Wert
 entfernen“ löscht ihn. Die Seite „Geheimnisse“ führt sie weiter auf.
+
+### Export und Import
+
+„Als YAML exportieren“ lädt Einstellungen und Profile als
+`jidoka-settings.yaml`, „Importieren“ ersetzt beides durch eine solche
+Datei. Geprüft wird wie beim Speichern; mit einem Fehler bleibt alles
+unverändert. Die Meldung nennt einen abgelehnten Wert wie im Formular; bei
+unlesbaren Zeilen und unbekannten Schlüsseln nennt sie nur die Zeile und
+den Schlüssel.
+
+Die Datei enthält keine Geheimnisse:
+
+- `secrets` nennt nur die Namen der gesetzten Geheimnisse von Jidoka. Nach
+  dem Import zeigt die Seite, welche hier noch fehlen.
+- `left_out` nennt Felder, deren Wert Zugangsdaten enthielt: Adressen mit
+  Benutzer, Passwort, `?…` oder `#…`, eine Apprise-Adresse mit Schlüssel
+  (`…/notify/<Schlüssel>`), einen SMTP-Server mit `@` und jeden Text mit
+  dem Wert eines gespeicherten Geheimnisses. Der Import nimmt dafür den
+  Wert, der hier schon steht; fehlt er auch hier, nennt er das Feld und
+  speichert nichts.
+- Geheimnisse unter 6 Zeichen erkennt der Export nicht, wie beim Verdecken
+  in Ausgaben.
 
 ### Profile und Regeln
 
@@ -460,7 +485,10 @@ Arbeitsverzeichnis ist der Ordner des Jobs. Schreiben darf der Job in
 
 - **Erfolg** heißt Exit-Code 0. Alles andere ist `fail`.
 - **Ausgabe** (stdout und stderr, zeitlich geordnet) wird je Lauf
-  gespeichert, bei mehr als 256 KiB bleiben Anfang und Ende.
+  gespeichert, bei mehr als 256 KiB bleiben Anfang und Ende. Während des
+  Laufs zeigen Lauf-Seite und `GET /api/v1/runs/{id}` die Ausgabe bis dahin, ebenso verdeckt;
+  gespeichert wird sie erst am Ende. Viele Programme puffern, wenn sie
+  nicht in ein Terminal schreiben (Python: `PYTHONUNBUFFERED=1`).
 - Werte aller Geheimnisse ab 6 Zeichen (auch in Base64- und
   URL-Kodierung) ersetzt Jidoka in Ausgabe, Seite, API und Meldung durch
   `***`. Das ist Schadensbegrenzung, keine Sicherheitsgrenze.

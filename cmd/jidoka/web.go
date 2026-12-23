@@ -38,7 +38,6 @@ func (a *app) startWeb(ctx context.Context) <-chan error {
 	srv := web.New(web.Deps{
 		Access:       acc,
 		Status:       a.status,
-		Plan:         a.plan,
 		Ops:          a.ops,
 		Watch:        a.watch,
 		Alerts:       a.alerts,

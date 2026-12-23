@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"database/sql"
 	"regexp"
 	"slices"
 	"sort"
@@ -9,10 +8,8 @@ import (
 	"strings"
 
 	"jidoka/internal/conf"
-	"jidoka/internal/db"
 	"jidoka/internal/i18n"
 	"jidoka/internal/model"
-	"jidoka/internal/repos"
 )
 
 // Catalog keys of errors the profile editor itself finds.
@@ -135,18 +132,7 @@ func (s *Service) SaveProfiles(ps []ProfileForm, actor string) (Errors, error) {
 		return errs, nil
 	}
 
-	doc, err := conf.EncodeDraft(d)
-	if err != nil {
-		return nil, err
-	}
-
-	err = db.WithTx(s.cfg.DB, func(tx *sql.Tx) error {
-		if err := repos.PutSettings(tx, string(doc)); err != nil {
-			return err
-		}
-		return repos.AddAudit(tx, actor, auditAction, auditProfiles, s.cfg.Now())
-	})
-	if err != nil {
+	if err := s.put(d, actor, auditProfiles); err != nil {
 		return nil, err
 	}
 
@@ -289,7 +275,7 @@ func ruleForm(r conf.DraftRule) RuleForm {
 		On: r.On, Channels: r.Channels, To: strings.Join(r.To, "\n"),
 		Remind: r.Remind, Digest: r.Digest, Urgent: r.Urgent, Attach: r.AttachOutput,
 	}
-	if r.After > 0 {
+	if r.After != 0 {
 		f.After = strconv.Itoa(r.After)
 	}
 	if r.Tail != nil {

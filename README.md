@@ -910,6 +910,8 @@ bleiben gültig (sie hängen nicht am Schlüssel).
 
 ## 12. Entwicklung
 
+Braucht Go 1.26 und `pipx`.
+
 ```sh
 make check     # structure limits, gofmt, go vet (mit und ohne -tags release), staticcheck, go test ./...
 go test ./...  # nur die Tests
@@ -924,6 +926,7 @@ Datenordner, Umgebung und Binary des Servers noch Zustand, Umgebung oder
 Home eines anderen Jobs lesen; Zustandsordner und `$TMPDIR` sind
 schreibbar; Python und `uv` laufen. Die CI führt ihn aus.
 
-Aufbau und Konventionen: [`agent.md`](agent.md). Anforderungen und
+Aufbau: [`ARCHITECTURE.md`](ARCHITECTURE.md). Konventionen:
+[`agent.md`](agent.md). Anforderungen und
 Entscheidungen: [`LASTENHEFT.md`](LASTENHEFT.md). Review-Hinweise:
 [`REVIEW.md`](REVIEW.md).
